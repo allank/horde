@@ -14,7 +14,8 @@ Milestone 1 of the native app (ADR 0005): `build/Horde.app` is AppKit, built wit
 | Hide and show again with Hyper+A, then keys | Still works with no click |
 | Escape as `NSApp.hide` | Hides the app at the macOS level. Hyper+A then shows nothing, because the scratchpad toggle doesn't unhide the app |
 | Escape as `omniwmctl command scratchpad toggle 3` | Hides it. Hyper+A brings it back with keys working |
-| Launched with `open` | Shows on screen in slot 3 instead of starting hidden |
+| Launched with `open` | Sometimes shows on screen in slot 3 instead of starting hidden |
+| As an accessory app (`LSUIElement`) | Not in the Dock or Cmd-Tab. Still managed in slot 3. Hyper+A, Escape and keys work as above |
 
 ## Decision
 
@@ -26,4 +27,5 @@ Milestone 1 of the native app (ADR 0005): `build/Horde.app` is AppKit, built wit
 
 - Escape needs OmniWM's IPC on (`general.ipcEnabled`). Without it, Escape hides the app, and Hyper+A won't bring it back until Horde is reopened.
 - Slot 3 is hard-coded in Horde and in the snippets. Change both together.
-- Horde runs as a regular app (in the Dock and Cmd-Tab). `LSUIElement` wasn't tested. Revisit if the Dock icon bothers the owner.
+- Horde is an accessory app (`LSUIElement`, `.accessory` activation policy), so it has no Dock icon or Cmd-Tab entry, at the owner's request. Tested: OmniWM still manages the window in slot 3, and Hyper+A and Escape still work with keys and no click.
+- With no Dock icon or menu bar, Horde can only be quit with `osascript -e 'quit app id "com.allank.horde"'`, or by pressing Cmd-Q while it's shown.
