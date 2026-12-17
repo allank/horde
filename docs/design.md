@@ -34,7 +34,7 @@ Claude Code emits OSC 7501 itself, so no agent hooks are needed. Other agents sh
 
 ```
 Sources/
-  main.swift        app delegate, window, NSTableView list, key handling
+  main.swift        app delegate, window, NSTableView list, key handling (milestone 1)
   Rex.swift         runs /opt/homebrew/bin/rex: snapshot, events, jump
   Model.swift       Agent rows, sort order, applying events
 Info.plist          bundle ID (e.g. com.allank.horde), name, LSMinimumSystemVersion
@@ -51,7 +51,7 @@ The file split is a starting point. Milestone 1 needs only `main.swift`.
 - `NSWindow` (titled, small, floating) containing an `NSTableView`, which handles up and down by itself.
 - Sort: blocked, then failed, then done, then working; newest first within each.
 - Row: state glyph, session label, `msg`, age.
-- Keys: up/down move, Enter jumps, Escape hides. Click on a row jumps too.
+- Keys: up/down move, Enter jumps, Escape hides (runs `omniwmctl command scratchpad toggle 3`; ADR 0006). Click on a row jumps too.
 - After a jump, Horde hides so Rex is in front.
 
 ### Hosting in OmniWM (owner applies; snippets go in `docs/install.md`)
@@ -64,7 +64,7 @@ The file split is a starting point. Milestone 1 needs only `main.swift`.
 
 Stop and report to the owner after each one.
 
-1. **Window and keys.** `build.sh` makes `Horde.app` with three static rows in an `NSTableView`. The owner adds the app rule and the `toggleScratchpad.3` hotkey, opens Horde once, and tests the following:
+1. **Window and keys.** *Done (ADR 0006): keys work with no click; Escape toggles scratchpad 3 through `omniwmctl`.* `build.sh` makes `Horde.app` with three static rows in an `NSTableView`. The owner adds the app rule and the `toggleScratchpad.3` hotkey, opens Horde once, and tests the following:
    - Does Hyper+A show it with the list ready for arrows and Enter, **with no click**? This is the reason for ADR 0005.
    - Does it keep that focus after it has been hidden and shown again?
    - What should Escape do: call `NSApp.hide`, use `orderOut`, or ask OmniWM to toggle the scratchpad? And does OmniWM handle that cleanly?
