@@ -6,7 +6,9 @@ A hotkey list of every coding agent running in [Rex](https://www.superlogical.co
 
 Horde is a small native macOS app, built with `swiftc`. [OmniWM](https://omniwm.app) keeps its window in a scratchpad, so Hyper+A shows it from any app. It lists each agent with its state and the one-line message the agent last reported. Pick a row with the arrow keys and Enter, or click it, and Rex comes to the front on that agent's session and tab.
 
-> **Status:** milestones 1–3 done. Hyper+A lists your Rex agents, and Return or a click jumps Rex to the agent you choose. The list refreshes each time Horde is shown; live updates come next. See `docs/design.md` and `docs/install.md`.
+> **Status:** v0.1. Hyper+A lists your Rex agents live, and Return or a click jumps Rex to the one you pick.
+
+![Horde listing six Claude Code agents by state](docs/screenshot.png)
 
 ## How it works
 
@@ -16,13 +18,24 @@ Agents such as Claude Code report what they are doing to the terminal with the [
 - the window lists the agents, blocked first;
 - choosing a row runs `rex do session.select`, which switches the Rex app to that agent.
 
+## Install
+
+```sh
+./build.sh install
+```
+
+Then add the OmniWM snippets in [`docs/install.md`](docs/install.md): a scratchpad rule, the Hyper+A hotkey, and an `init.luau` block that opens Horde hidden at login.
+
+**Keys:** ↑/↓ move, Return or click jumps, Escape hides, ⌘R refreshes.
+
 ## Requirements
 
 - macOS on Apple Silicon
+- macOS 14 or later
 - Rex 1.0.1 or later, with **Remote Control** turned on (Settings, General), so Horde can switch sessions
 - Xcode Command Line Tools (`swiftc`)
-- OmniWM 0.9.5 or later, to keep the window in a scratchpad and toggle it from a hotkey (optional)
-- A Hyper key (e.g. Caps Lock remapped with Hyperkey.app)
+- OmniWM 0.9.5 or later with IPC on, to keep the window in a scratchpad and toggle it from a hotkey (optional)
+- A Hyper key (OmniWM's Caps Lock trigger, or similar)
 
 ## Licence
 

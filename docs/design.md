@@ -74,7 +74,7 @@ Stop and report to the owner after each one.
 2. **Snapshot.** *Done: Horde reads Rex at launch, on ⌘R and every time it's shown, with the snapshot calls run in parallel.* Horde lists the real agents from `rex ls`, `block ls` and `program_status` at launch and on a refresh key (Cmd-R). Rows sort by state.
 3. **Jump.** *Done: `rex focus` on the pane, then `session.select`. Horde hides through the scratchpad toggle and then activates Rex.* Enter or a click runs `session.select` for that row, brings Rex forward, and hides Horde.
 4. **Live updates.** *Done: events from `rex events --all --json`, debounced re-snapshot while shown, reconnect tested by killing the stream.* Horde follows `rex events`, reconnects when it drops, and debounces bursts. First, record the event payloads (open question below).
-5. **Start at login and release.** Add the `init.luau` timer and `window.open` snippet to `docs/install.md`. Then the README, a screenshot, and tag v0.1.
+5. **Start at login and release.** *Done: `./build.sh install` copies to `~/Applications`, and `docs/install.md` has the `init.luau` login block. Tagged v0.1.* Add the `init.luau` timer and `window.open` snippet to `docs/install.md`. Then the README, a screenshot, and tag v0.1.
 
 ## Open questions
 
