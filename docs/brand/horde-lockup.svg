@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 761 200" width="761" height="200" role="img" aria-labelledby="t">
+  <title id="t">Horde</title>
+  <g transform="scale(0.390625)"><defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F6CF78"/>
+      <stop offset="0.55" stop-color="#D4A23A"/>
+      <stop offset="1" stop-color="#9C6A18"/>
+    </linearGradient>
+    <linearGradient id="crimson" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#A8262A"/>
+      <stop offset="1" stop-color="#6E1214"/>
+    </linearGradient>
+  </defs>
+  <!-- Shield: dark edge, gold rim, crimson field -->
+  <path d="M256 14 L470 66 V238 C470 366 380 452 256 500 C132 452 42 366 42 238 V66 Z" fill="#2A140C"/>
+  <path d="M256 32 L452 80 V238 C452 354 370 434 256 480 C142 434 60 354 60 238 V80 Z" fill="url(#gold)"/>
+  <path d="M256 60 L426 102 V238 C426 340 354 410 256 452 C158 410 86 340 86 238 V102 Z" fill="url(#crimson)"/>
+  <!-- Three chevrons, like a prompt marching: the horde advancing in ranks -->
+  <g fill="url(#gold)" stroke="#2A140C" stroke-width="7" stroke-linejoin="round">
+    <path d="M118 204 L144 204 L178 256 L144 308 L118 308 L152 256 Z"/>
+    <path d="M168 180 L206 180 L256 256 L206 332 L168 332 L218 256 Z"/>
+    <path d="M238 146 L292 146 L366 256 L292 366 L238 366 L312 256 Z"/>
+  </g>
+</g>
+  <g transform="translate(240 40.0) scale(1.2)" fill="url(#goldText)" fill-rule="evenodd" stroke="#2A140C" stroke-width="5" stroke-linejoin="round" paint-order="stroke">
+    <path transform="translate(0 0)" d="M0 0 H20 V40 H50 V0 H70 V100 H50 V60 H20 V100 H0 Z"/><path transform="translate(86 0)" d="M22 0 H54 L76 22 V78 L54 100 H22 L0 78 V22 Z M30 20 L20 30 V70 L30 80 H46 L56 70 V30 L46 20 Z"/><path transform="translate(178 0)" d="M0 0 H52 L72 20 V42 L56 56 L74 100 H52 L36 60 H20 V100 H0 Z M20 20 V42 H46 L52 36 V26 L46 20 Z"/><path transform="translate(268 0)" d="M0 0 H48 L72 24 V76 L48 100 H0 Z M20 20 V80 H40 L52 68 V32 L40 20 Z"/><path transform="translate(356 0)" d="M0 0 H62 V20 H20 V40 H52 V60 H20 V80 H62 V100 H0 Z"/>
+  </g>
+  <defs>
+    <linearGradient id="goldText" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F6CF78"/>
+      <stop offset="0.55" stop-color="#D4A23A"/>
+      <stop offset="1" stop-color="#9C6A18"/>
+    </linearGradient>
+  </defs>
+</svg>

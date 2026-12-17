@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/brand/horde-lockup.png" alt="Horde: a crimson war shield with gold chevrons" width="380"></p>
+
 # Horde
 
 *Ready for work.*
