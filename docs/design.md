@@ -24,7 +24,7 @@ A small native AppKit app, `Horde.app`, built by a script with `swiftc`. It runs
 | Sessions | `rex ls --json` | `session_id`, `label` |
 | Panes and their tabs | `rex block ls -s <session> --json` | `block_id`, `window_id` |
 | Agent state | `rex block call -s <session> -b <block> program_status` | `records[]`, each with `state`, `app`, `msg`, `updated_at`, optional `id` for sub-records (e.g. an agent's background task). Empty for plain shells |
-| Changes | `rex events` | Block API lists `program_status_changed` and `program_status_removed`. **Not yet tested:** whether these stream server-wide, and their payload |
+| Changes | `rex events --all --json` | One JSON object per line. Block events arrive as `session_event` → `block_event` with `name` (`program_status_changed` carries `{id, record, reason}`) only with `--all`; the plain stream has session-level events only. Also noisy: `title_changed`, `pwd_changed`, `process_changed`, `size_changed`, client joins |
 | Jump | `rex do session.select session_id=<s> window_id=<w>` | Switches the Rex app. Needs Remote Control. `rex focus` alone moves server focus but not the app's view |
 | Bring Rex forward | `open -a Rex`, or `NSRunningApplication.activate` | `client.visibility.toggle` hides Rex if it's already in front |
 
@@ -44,7 +44,7 @@ build.sh            swiftc → Horde.app/Contents/MacOS/Horde, copy Info.plist, 
 The file split is a starting point. Milestone 1 needs only `main.swift`.
 
 - **Process calls:** `rex` runs through `Process` with an absolute path, off the main thread. Results go back to the main thread to update the table.
-- **Events:** one long-running `rex events` child. When it exits, wait a few seconds, re-snapshot and restart. Debounce bursts of changes before re-rendering.
+- **Events:** one long-running `rex events --all --json` child (`Events.swift`). Status, title, and session/tab/pane changes trigger a re-snapshot, debounced by 0.5 s, and only while Horde is on screen; showing it refreshes anyway. When the stream ends, Horde waits 3 s, re-snapshots and starts it again.
 
 ### View
 
@@ -73,12 +73,11 @@ Stop and report to the owner after each one.
    Record the results in ADR 0006. If keys still need a click, stop and report.
 2. **Snapshot.** *Done: Horde reads Rex at launch, on ⌘R and every time it's shown, with the snapshot calls run in parallel.* Horde lists the real agents from `rex ls`, `block ls` and `program_status` at launch and on a refresh key (Cmd-R). Rows sort by state.
 3. **Jump.** *Done: `rex focus` on the pane, then `session.select`. Horde hides through the scratchpad toggle and then activates Rex.* Enter or a click runs `session.select` for that row, brings Rex forward, and hides Horde.
-4. **Live updates.** Horde follows `rex events`, reconnects when it drops, and debounces bursts. First, record the event payloads (open question below).
+4. **Live updates.** *Done: events from `rex events --all --json`, debounced re-snapshot while shown, reconnect tested by killing the stream.* Horde follows `rex events`, reconnects when it drops, and debounces bursts. First, record the event payloads (open question below).
 5. **Start at login and release.** Add the `init.luau` timer and `window.open` snippet to `docs/install.md`. Then the README, a screenshot, and tag v0.1.
 
 ## Open questions
 
-- `rex events` payloads, and whether they stream server-wide (milestone 4).
 - Does Antigravity (`agy`) emit OSC 7501? If not, its panes stay unlisted.
-- Rex plans a "unified priority inbox". If it ships with a global hotkey, Horde may be redundant; check Rex release notes before milestone 4.
-- Rex's orange "unseen" dot. Rex marks some `done` agents with a dot and not others, although their `program_status` records look the same. It looks like a client-side "not yet looked at" flag that the block API doesn't expose. Check in milestone 4 whether `rex events` carries it, or focus changes Horde could use to track it. If not, ask Rex.
+- Rex plans a "unified priority inbox". If it ships with a global hotkey, Horde may be redundant; check Rex release notes before release.
+- Rex's orange "unseen" dot. Rex marks some `done` agents with a dot and not others, although their `program_status` records look the same. Milestone 4's recording showed no event when the owner looked at a dotted agent, and the record stayed `done`. So it's client-side state that Rex doesn't expose. Horde can't recreate it faithfully; ask Rex to expose it.

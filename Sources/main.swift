@@ -84,6 +84,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
     let status = NSTextField(labelWithString: "loading…")
     var agents: [Agent] = []
     var loading = false
+    var again = false          // a change arrived during a refresh
+    var pending: DispatchWorkItem?
+    var events: EventFollower?
+    var ticker: Timer?
 
     func applicationDidFinishLaunching(_ note: Notification) {
         buildMenu()
@@ -124,6 +128,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
         window.makeFirstResponder(table)
         NSApp.activate()
         refresh()
+
+        // Live updates: debounce bursts, and only re-read Rex while Horde is on
+        // screen. When hidden, showing it refreshes anyway.
+        events = EventFollower { [weak self] in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.changed() } }
+        }
+        events?.start()
+        // Keep the ages current while Horde is shown.
+        ticker = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.onScreen else { return }
+                self.table.reloadData()
+            }
+        }
+    }
+
+    var onScreen: Bool { window.isVisible && window.occlusionState.contains(.visible) }
+
+    func changed() {
+        guard onScreen else { return }
+        pending?.cancel()
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.refresh() } }
+        pending = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
     }
 
     // Each time Horde comes forward the list takes keys and re-reads Rex,
@@ -141,29 +169,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     @objc func refresh() {
-        guard !loading else { return }
+        guard !loading else { again = true; return }
         loading = true
         Task {
-            defer { loading = false }
             do {
                 show(sorted(try await Rex.snapshot()))
             } catch {
                 status.stringValue = "Can't read Rex: \(error)"
             }
+            loading = false
+            if again { again = false; refresh() }
         }
     }
 
     /// Replaces the rows, keeping the selection on the same pane where possible.
     func show(_ new: [Agent]) {
-        let selected = table.selectedRow >= 0 && table.selectedRow < agents.count ? agents[table.selectedRow].block : nil
+        let old = table.selectedRow
+        let selected = old >= 0 && old < agents.count ? agents[old].block : nil
         agents = new
         table.reloadData()
-        let row = new.firstIndex { $0.block == selected } ?? 0
-        if !new.isEmpty { table.selectRowIndexes([row], byExtendingSelection: false) }
+        // Stay on the same pane; if it's gone, stay at the same position.
+        let row = new.firstIndex { $0.block == selected } ?? min(max(old, 0), new.count - 1)
+        if !new.isEmpty {
+            table.selectRowIndexes([row], byExtendingSelection: false)
+            table.scrollRowToVisible(row)
+        }
         let blocked = new.filter { $0.state == .blocked }.count
         status.stringValue = new.isEmpty
             ? "No agents are reporting status."
-            : "\(new.count) agents, \(blocked) blocked   ·   ⌘R refresh"
+            : "\(new.count) agents, \(blocked) blocked   ·   live"
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int { agents.count }
