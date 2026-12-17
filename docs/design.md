@@ -50,7 +50,7 @@ The file split is a starting point. Milestone 1 needs only `main.swift`.
 
 - `NSWindow` (titled, small, floating) containing an `NSTableView`, which handles up and down by itself.
 - Sort: blocked, then failed, then done, then working; newest first within each.
-- Row: state glyph, session label, `msg`, age.
+- Row, on two lines: state glyph, **session label**, pane title, age; then `msg`. A session can hold several agents, so the pane title names each one. Claude Code sets the title to its conversation name. Without a title, the row shows the working directory's folder name. Idle agents stay in the list.
 - Keys: up/down move, Enter jumps, Escape hides (runs `omniwmctl command scratchpad toggle 3`; ADR 0006). Click on a row jumps too.
 - After a jump, Horde hides so Rex is in front.
 
@@ -71,7 +71,7 @@ Stop and report to the owner after each one.
    - Should the app stay out of the Dock and the Cmd-Tab list (`LSUIElement`), and does OmniWM still manage the window if it does?
 
    Record the results in ADR 0006. If keys still need a click, stop and report.
-2. **Snapshot.** Horde lists the real agents from `rex ls`, `block ls` and `program_status` at launch and on a refresh key (Cmd-R). Rows sort by state.
+2. **Snapshot.** *Done: Horde reads Rex at launch, on ⌘R and every time it's shown, with the snapshot calls run in parallel.* Horde lists the real agents from `rex ls`, `block ls` and `program_status` at launch and on a refresh key (Cmd-R). Rows sort by state.
 3. **Jump.** Enter or a click runs `session.select` for that row, brings Rex forward, and hides Horde.
 4. **Live updates.** Horde follows `rex events`, reconnects when it drops, and debounces bursts. First, record the event payloads (open question below).
 5. **Start at login and release.** Add the `init.luau` timer and `window.open` snippet to `docs/install.md`. Then the README, a screenshot, and tag v0.1.
@@ -81,4 +81,4 @@ Stop and report to the owner after each one.
 - `rex events` payloads, and whether they stream server-wide (milestone 4).
 - Does Antigravity (`agy`) emit OSC 7501? If not, its panes stay unlisted.
 - Rex plans a "unified priority inbox". If it ships with a global hotkey, Horde may be redundant; check Rex release notes before milestone 4.
-- Bundle ID: `com.allank.horde` unless the owner prefers another.
+- Rex's orange "unseen" dot. Rex marks some `done` agents with a dot and not others, although their `program_status` records look the same. It looks like a client-side "not yet looked at" flag that the block API doesn't expose. Check in milestone 4 whether `rex events` carries it, or focus changes Horde could use to track it. If not, ask Rex.

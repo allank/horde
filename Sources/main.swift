@@ -1,10 +1,5 @@
-// Horde milestone 1: a native window with three static rows.
-// Question: does the list take arrows and Enter with no click when OmniWM shows it?
+// Horde: lists Rex agents by state. Shown from OmniWM scratchpad 3 on Hyper+A (ADR 0006).
 import AppKit
-
-let rows = ["blocked  ·  alpha  ·  waiting for approval",
-            "done     ·  bravo  ·  finished",
-            "working  ·  charlie  ·  running tests"]
 
 /// Table that turns Return and Escape into actions; arrows are native.
 final class ListView: NSTableView {
@@ -19,26 +14,91 @@ final class ListView: NSTableView {
     }
 }
 
+extension AgentState {
+    var symbol: (name: String, color: NSColor) {
+        switch self {
+        case .blocked: ("exclamationmark.circle.fill", .systemOrange)
+        case .error: ("xmark.octagon.fill", .systemRed)
+        case .done: ("checkmark.circle.fill", .systemGreen)
+        case .working: ("circle.dotted.circle", .systemBlue)
+        case .idle: ("moon.zzz", .secondaryLabelColor)
+        }
+    }
+}
+
+/// Two lines: glyph, session label, pane title and age; then the message (docs/design.md, View).
+final class AgentRowView: NSTableCellView {
+    let glyph = NSImageView()
+    let session = NSTextField(labelWithString: "")
+    let title = NSTextField(labelWithString: "")
+    let msg = NSTextField(labelWithString: "")
+    let when = NSTextField(labelWithString: "")
+
+    init() {
+        super.init(frame: .zero)
+        session.font = .systemFont(ofSize: 13, weight: .semibold)
+        session.setContentCompressionResistancePriority(.required, for: .horizontal)
+        title.font = .systemFont(ofSize: 13)
+        title.lineBreakMode = .byTruncatingTail
+        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        msg.font = .systemFont(ofSize: 12)
+        msg.textColor = .secondaryLabelColor
+        msg.lineBreakMode = .byTruncatingTail
+        msg.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        when.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        when.textColor = .tertiaryLabelColor
+        when.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        let top = NSStackView(views: [glyph, session, title, NSView(), when])
+        top.spacing = 8
+        let views = [top, msg]
+        views.forEach { $0.translatesAutoresizingMaskIntoConstraints = false; addSubview($0) }
+        NSLayoutConstraint.activate([
+            glyph.widthAnchor.constraint(equalToConstant: 16),
+            top.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+            top.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            top.topAnchor.constraint(equalTo: topAnchor, constant: 5),
+            msg.leadingAnchor.constraint(equalTo: session.leadingAnchor),
+            msg.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            msg.topAnchor.constraint(equalTo: top.bottomAnchor, constant: 2),
+        ])
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func show(_ a: Agent) {
+        let (name, color) = a.state.symbol
+        glyph.image = NSImage(systemSymbolName: name, accessibilityDescription: a.state.rawValue)
+        glyph.contentTintColor = color
+        glyph.toolTip = a.state.rawValue
+        session.stringValue = a.sessionLabel
+        title.stringValue = a.title
+        msg.stringValue = a.msg.isEmpty ? a.state.rawValue : a.msg
+        when.stringValue = age(a.updatedAt)
+    }
+}
+
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate {
     var window: NSWindow!
     let table = ListView()
-    let status = NSTextField(labelWithString: "no key yet")
+    let status = NSTextField(labelWithString: "loading…")
+    var agents: [Agent] = []
+    var loading = false
 
     func applicationDidFinishLaunching(_ note: Notification) {
         buildMenu()
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 220),
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 380),
                           styleMask: [.titled, .closable, .resizable],
                           backing: .buffered, defer: false)
         window.title = "Horde"
         window.isReleasedWhenClosed = false
         window.center()
 
-        let column = NSTableColumn(identifier: .init("row"))
+        let column = NSTableColumn(identifier: .init("agent"))
         column.resizingMask = .autoresizingMask
         table.addTableColumn(column)
         table.headerView = nil
-        table.rowHeight = 28
+        table.rowHeight = 46
         table.style = .fullWidth
         table.dataSource = self
         table.delegate = self
@@ -51,25 +111,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         status.font = .systemFont(ofSize: 11)
+        status.textColor = .secondaryLabelColor
         let stack = NSStackView(views: [scroll, status])
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.edgeInsets = NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12)
+        stack.edgeInsets = NSEdgeInsets(top: 12, left: 12, bottom: 10, right: 12)
         scroll.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -24).isActive = true
         window.contentView = stack
 
-        table.reloadData()
-        table.selectRowIndexes([0], byExtendingSelection: false)
         window.initialFirstResponder = table
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(table)
         NSApp.activate()
+        refresh()
     }
 
-    // Each time Horde comes forward, the list should hold keyboard focus.
+    // Each time Horde comes forward the list takes keys and re-reads Rex,
+    // until live updates (milestone 4) keep it current.
     func applicationDidBecomeActive(_ note: Notification) {
         window.makeFirstResponder(table)
-        status.stringValue = "active; focus: \(window.firstResponder === table ? "list" : "elsewhere")"
+        refresh()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -79,30 +140,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
-    func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
-
-    func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
-        let cell = NSTextField(labelWithString: rows[row])
-        cell.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
-        return cell
+    @objc func refresh() {
+        guard !loading else { return }
+        loading = true
+        Task {
+            defer { loading = false }
+            do {
+                show(sorted(try await Rex.snapshot()))
+            } catch {
+                status.stringValue = "Can't read Rex: \(error)"
+            }
+        }
     }
 
-    func tableViewSelectionDidChange(_ note: Notification) {
-        status.stringValue = "selected row \(table.selectedRow + 1)"
+    /// Replaces the rows, keeping the selection on the same pane where possible.
+    func show(_ new: [Agent]) {
+        let selected = table.selectedRow >= 0 && table.selectedRow < agents.count ? agents[table.selectedRow].block : nil
+        agents = new
+        table.reloadData()
+        let row = new.firstIndex { $0.block == selected } ?? 0
+        if !new.isEmpty { table.selectRowIndexes([row], byExtendingSelection: false) }
+        let blocked = new.filter { $0.state == .blocked }.count
+        status.stringValue = new.isEmpty
+            ? "No agents are reporting status."
+            : "\(new.count) agents, \(blocked) blocked   ·   ⌘R refresh"
+    }
+
+    func numberOfRows(in tableView: NSTableView) -> Int { agents.count }
+
+    func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
+        let id = NSUserInterfaceItemIdentifier("agentRow")
+        let view = tableView.makeView(withIdentifier: id, owner: nil) as? AgentRowView ?? {
+            let v = AgentRowView(); v.identifier = id; return v
+        }()
+        view.show(agents[row])
+        return view
     }
 
     @objc func clicked() {
         if table.clickedRow >= 0 { choose(table.clickedRow, via: "click") }
     }
 
+    // Jumping to the agent is milestone 3; for now say which one was picked.
     func choose(_ row: Int, via: String) {
-        guard row >= 0 else { return }
-        status.stringValue = "chose \(rows[row].split(separator: "·")[1].trimmingCharacters(in: .whitespaces)) via \(via)"
+        guard row >= 0, row < agents.count else { return }
+        status.stringValue = "chose \(agents[row].sessionLabel) via \(via) (jump comes in milestone 3)"
     }
 
     // Escape does what Hyper+A does: ask OmniWM to toggle Horde's scratchpad.
     // NSApp.hide leaves the window hidden where the scratchpad toggle can't show it
-    // (milestone 1), so it is only the fallback when omniwmctl isn't available.
+    // (ADR 0006), so it is only the fallback when omniwmctl isn't available.
     func escape() {
         let ctl = Process()
         ctl.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/omniwmctl")
@@ -120,6 +207,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
         let appItem = NSMenuItem()
         main.addItem(appItem)
         let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "Refresh", action: #selector(refresh), keyEquivalent: "r")
         appMenu.addItem(withTitle: "Quit Horde", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         NSApp.mainMenu = main
