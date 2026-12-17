@@ -1,7 +1,7 @@
 # 2. Build Horde as an OmniWM app shown from a scratchpad
 
 Date: 2026-12-16
-Status: Accepted
+Status: Superseded by ADR 0005 (OmniShell host). The scratchpad and Hyper+A parts still hold.
 
 ## Context
 

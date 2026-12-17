@@ -1,7 +1,7 @@
 # 4. Keyboard selection works in the app window, after a click
 
 Date: 2026-12-16
-Status: Accepted
+Status: Superseded by ADR 0005. Kept as the record of the OmniShell keyboard tests.
 
 ## Context
 

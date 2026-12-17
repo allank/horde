@@ -11,6 +11,11 @@ From any app, one key shows every coding agent running in Rex with its state, an
 - Starting, stopping or messaging agents. Horde reads and jumps; Rex does the rest.
 - Notifications. Rex already sends system notifications for program status.
 - Anything remote. Horde talks to the local Rex server only.
+- Packaging for others: no Xcode project, notarisation or App Store. Build from source with `swiftc`.
+
+## Shape (ADR 0005)
+
+A small native AppKit app, `Horde.app`, built by a script with `swiftc`. It runs on the local machine, lists Rex agents with their status, and keeps the list current from `rex events`. Choosing a row (click, or Enter on the selected row) switches Rex to that agent. OmniWM only hosts it: the window lives in scratchpad slot 3 and Hyper+A toggles it.
 
 ## What Rex provides (verified on Rex 1.0.1)
 
@@ -21,48 +26,59 @@ From any app, one key shows every coding agent running in Rex with its state, an
 | Agent state | `rex block call -s <session> -b <block> program_status` | `records[]`, each with `state`, `app`, `msg`, `updated_at`, optional `id` for sub-records (e.g. an agent's background task). Empty for plain shells |
 | Changes | `rex events` | Block API lists `program_status_changed` and `program_status_removed`. **Not yet tested:** whether these stream server-wide, and their payload |
 | Jump | `rex do session.select session_id=<s> window_id=<w>` | Switches the Rex app. Needs Remote Control. `rex focus` alone moves server focus but not the app's view |
-| Bring Rex forward | `rex do client.visibility.toggle`, or `open -a Rex` | Toggle hides Rex if it's already in front; prefer `open -a Rex` |
+| Bring Rex forward | `open -a Rex`, or `NSRunningApplication.activate` | `client.visibility.toggle` hides Rex if it's already in front |
 
 Claude Code emits OSC 7501 itself, so no agent hooks are needed. Other agents show only if they emit it.
 
 ## Components
 
 ```
-app/
-  component.manifest.luau   window size, views, provider declaration
-  init.luau                 views: the list; receive() for provider events
-  provider                  sh: snapshot, follow rex events, handle "jump"
+Sources/
+  main.swift        app delegate, window, NSTableView list, key handling
+  Rex.swift         runs /opt/homebrew/bin/rex: snapshot, events, jump
+  Model.swift       Agent rows, sort order, applying events
+Info.plist          bundle ID (e.g. com.allank.horde), name, LSMinimumSystemVersion
+build.sh            swiftc → Horde.app/Contents/MacOS/Horde, copy Info.plist, codesign -s -
 ```
 
-### Provider protocol (OmniShell JSON Lines)
+The file split is a starting point. Milestone 1 needs only `main.swift`.
 
-- Out: `["state", "agents", [ {session, session_label, window, block, state, app, msg, updated_at}, ... ]]` after the first snapshot and every change. Keep each frame under 64 KiB; trim `msg` if needed.
-- In: `["action", "<id>", "jump", {session, window}]` → run `session.select`, bring Rex forward → `["result", "<id>", true, null]` or `false, "<error>"`.
-- In: `["action", "<id>", "refresh", {}]` → re-snapshot.
+- **Process calls:** `rex` runs through `Process` with an absolute path, off the main thread. Results go back to the main thread to update the table.
+- **Events:** one long-running `rex events` child. When it exits, wait a few seconds, re-snapshot and restart. Debounce bursts of changes before re-rendering.
 
 ### View
 
+- `NSWindow` (titled, small, floating) containing an `NSTableView`, which handles up and down by itself.
 - Sort: blocked, then failed, then done, then working; newest first within each.
 - Row: state glyph, session label, `msg`, age.
-- Keys (if milestone 1 passes): up/down to move, Enter to jump, Escape to hide. Click always works.
+- Keys: up/down move, Enter jumps, Escape hides. Click on a row jumps too.
+- After a jump, Horde hides so Rex is in front.
 
-### Hotkey and scratchpad
+### Hosting in OmniWM (owner applies; snippets go in `docs/install.md`)
 
-An empty scratchpad slot ignores its toggle, and membership is lost when OmniWM restarts. So Hyper+A is an `init.luau` function: if no Horde window exists, `app-open horde`; otherwise `scratchpad toggle N`. An app rule (or a one-off `window assign-to-scratchpad`) puts the window in slot N. See milestone 2.
+- App rule in `settings.luau`: `{ bundleId = "<Horde bundle ID>", scratchpad = 3 }`.
+- Hotkey: `toggleScratchpad.3` on `Control+Option+Command+A` (Hyper+A; Hyperkey.app maps Caps Lock to Control+Option+Command).
+- At login, in `init.luau`: the Numi pattern. A one-shot `omniwm.timer` opens Horde unless its window already exists, and a `window.open` handler parks that first window with `omniwm.cmd.scratchpad("toggle", 3)`.
 
 ## Milestones
 
 Stop and report to the owner after each one.
 
-1. **Keyboard spike.** A throwaway app with three static rows: do `focusable`, `keys` and `onKey` work in an app window (arrows, Enter, Escape)? The OmniShell docs only describe them for islands. Record the answer in an ADR. If no: decide between click-only and a Dynamic Island component (plan B).
-2. **Window and hotkey.** Find the Horde window's identity in `omniwmctl query windows`; confirm an app rule or `assign-to-scratchpad` holds it; write the `init.luau` open-or-toggle function into `docs/install.md`. Owner binds Hyper+A and confirms.
-3. **Provider snapshot.** Provider lists agents once and on `refresh`. View renders them. No events yet.
-4. **Jump.** Choosing a row switches Rex to that agent.
-5. **Live updates.** Provider follows `rex events`, reconnects when it drops, and debounces bursts.
-6. **Release.** Install docs, screenshot, tag v0.1.
+1. **Window and keys.** `build.sh` makes `Horde.app` with three static rows in an `NSTableView`. The owner adds the app rule and the `toggleScratchpad.3` hotkey, opens Horde once, and tests the following:
+   - Does Hyper+A show it with the list ready for arrows and Enter, **with no click**? This is the reason for ADR 0005.
+   - Does it keep that focus after it has been hidden and shown again?
+   - What should Escape do: call `NSApp.hide`, use `orderOut`, or ask OmniWM to toggle the scratchpad? And does OmniWM handle that cleanly?
+   - Should the app stay out of the Dock and the Cmd-Tab list (`LSUIElement`), and does OmniWM still manage the window if it does?
+
+   Record the results in ADR 0006. If keys still need a click, stop and report.
+2. **Snapshot.** Horde lists the real agents from `rex ls`, `block ls` and `program_status` at launch and on a refresh key (Cmd-R). Rows sort by state.
+3. **Jump.** Enter or a click runs `session.select` for that row, brings Rex forward, and hides Horde.
+4. **Live updates.** Horde follows `rex events`, reconnects when it drops, and debounces bursts. First, record the event payloads (open question below).
+5. **Start at login and release.** Add the `init.luau` timer and `window.open` snippet to `docs/install.md`. Then the README, a screenshot, and tag v0.1.
 
 ## Open questions
 
-- `rex events` payloads (milestone 5).
+- `rex events` payloads, and whether they stream server-wide (milestone 4).
 - Does Antigravity (`agy`) emit OSC 7501? If not, its panes stay unlisted.
-- Rex plans a "unified priority inbox". If it ships with a global hotkey, Horde may be redundant; check Rex release notes before milestone 5.
+- Rex plans a "unified priority inbox". If it ships with a global hotkey, Horde may be redundant; check Rex release notes before milestone 4.
+- Bundle ID: `com.allank.horde` unless the owner prefers another.
