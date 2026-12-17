@@ -6,7 +6,7 @@ A hotkey list of every coding agent running in [Rex](https://www.superlogical.co
 
 Horde is a small native macOS app, built with `swiftc`. [OmniWM](https://omniwm.app) keeps its window in a scratchpad, so Hyper+A shows it from any app. It lists each agent with its state and the one-line message the agent last reported. Pick a row with the arrow keys and Enter, or click it, and Rex comes to the front on that agent's session and tab.
 
-> **Status:** milestone 1 done. The native window shows from scratchpad 3 on Hyper+A and takes arrows and Return with no click (ADR 0006). It lists three static rows for now. The next milestone reads real agents from Rex. See `docs/design.md` and `docs/install.md`.
+> **Status:** milestones 1–3 done. Hyper+A lists your Rex agents, and Return or a click jumps Rex to the agent you choose. The list refreshes each time Horde is shown; live updates come next. See `docs/design.md` and `docs/install.md`.
 
 ## How it works
 

@@ -105,7 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
         table.target = self
         table.action = #selector(clicked)
         table.onChoose = { [weak self] row in self?.choose(row, via: "Return") }
-        table.onEscape = { [weak self] in self?.escape() }
+        table.onEscape = { [weak self] in self?.hide() }
 
         let scroll = NSScrollView()
         scroll.documentView = table
@@ -181,25 +181,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
         if table.clickedRow >= 0 { choose(table.clickedRow, via: "click") }
     }
 
-    // Jumping to the agent is milestone 3; for now say which one was picked.
+    /// Switches Rex to the chosen agent, hides Horde, and brings Rex forward.
+    /// On failure Horde stays up and shows why.
     func choose(_ row: Int, via: String) {
         guard row >= 0, row < agents.count else { return }
-        status.stringValue = "chose \(agents[row].sessionLabel) via \(via) (jump comes in milestone 3)"
+        let agent = agents[row]
+        status.stringValue = "jumping to \(agent.sessionLabel) · \(agent.title)…"
+        Task {
+            do {
+                try await Rex.jump(to: agent)
+                hide { Self.activateRex() }
+            } catch {
+                status.stringValue = "Can't jump: \(error)"
+            }
+        }
+    }
+
+    static func activateRex() {
+        if let rex = NSRunningApplication.runningApplications(withBundleIdentifier: "com.superlogical.rex").first {
+            rex.activate()
+        } else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.superlogical.rex") {
+            NSWorkspace.shared.openApplication(at: url, configuration: .init())
+        }
     }
 
     // Escape does what Hyper+A does: ask OmniWM to toggle Horde's scratchpad.
     // NSApp.hide leaves the window hidden where the scratchpad toggle can't show it
     // (ADR 0006), so it is only the fallback when omniwmctl isn't available.
-    func escape() {
+    // `then` runs on the main thread once Horde is hidden.
+    func hide(then: @escaping @MainActor () -> Void = {}) {
         let ctl = Process()
         ctl.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/omniwmctl")
         ctl.arguments = ["command", "scratchpad", "toggle", "3"]
         ctl.terminationHandler = { p in
-            if p.terminationStatus != 0 {
-                DispatchQueue.main.async { NSApp.hide(nil) }
+            let ok = p.terminationStatus == 0
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if !ok { NSApp.hide(nil) }
+                    then()
+                }
             }
         }
-        do { try ctl.run() } catch { NSApp.hide(nil) }
+        do { try ctl.run() } catch { NSApp.hide(nil); then() }
     }
 
     func buildMenu() {

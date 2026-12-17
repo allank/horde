@@ -97,4 +97,12 @@ enum Rex {
         }
         return ""
     }
+
+    /// Switches the Rex app to the agent's pane (ADR 0003): server focus to the pane
+    /// within its tab, then session.select so the app shows that session and tab.
+    /// session.select needs Rex's Remote Control setting.
+    static func jump(to agent: Agent) async throws {
+        _ = try await run(["focus", "-s", agent.session, agent.block])
+        _ = try await run(["do", "session.select", "session_id=\(agent.session)", "window_id=\(agent.window)"])
+    }
 }

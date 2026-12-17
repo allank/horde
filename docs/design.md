@@ -52,7 +52,7 @@ The file split is a starting point. Milestone 1 needs only `main.swift`.
 - Sort: blocked, then failed, then done, then working; newest first within each.
 - Row, on two lines: state glyph, **session label**, pane title, age; then `msg`. A session can hold several agents, so the pane title names each one. Claude Code sets the title to its conversation name. Without a title, the row shows the working directory's folder name. Idle agents stay in the list.
 - Keys: up/down move, Enter jumps, Escape hides (runs `omniwmctl command scratchpad toggle 3`; ADR 0006). Click on a row jumps too.
-- After a jump, Horde hides so Rex is in front.
+- After a jump, Horde hides (scratchpad toggle) and then activates Rex (`com.superlogical.rex`). If the jump fails, Horde stays up and shows the error.
 
 ### Hosting in OmniWM (owner applies; snippets go in `docs/install.md`)
 
@@ -72,7 +72,7 @@ Stop and report to the owner after each one.
 
    Record the results in ADR 0006. If keys still need a click, stop and report.
 2. **Snapshot.** *Done: Horde reads Rex at launch, on ⌘R and every time it's shown, with the snapshot calls run in parallel.* Horde lists the real agents from `rex ls`, `block ls` and `program_status` at launch and on a refresh key (Cmd-R). Rows sort by state.
-3. **Jump.** Enter or a click runs `session.select` for that row, brings Rex forward, and hides Horde.
+3. **Jump.** *Done: `rex focus` on the pane, then `session.select`. Horde hides through the scratchpad toggle and then activates Rex.* Enter or a click runs `session.select` for that row, brings Rex forward, and hides Horde.
 4. **Live updates.** Horde follows `rex events`, reconnects when it drops, and debounces bursts. First, record the event payloads (open question below).
 5. **Start at login and release.** Add the `init.luau` timer and `window.open` snippet to `docs/install.md`. Then the README, a screenshot, and tag v0.1.
 
