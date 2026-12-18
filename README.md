@@ -10,7 +10,7 @@ Horde is a small native macOS app, built with `swiftc`. [OmniWM](https://omniwm.
 
 > **Status:** v0.1. Hyper+A lists your Rex agents live, and Return or a click jumps Rex to the one you pick.
 
-![Horde listing six Claude Code agents by state](docs/screenshot.png)
+![Horde listing five Rex agents in its dense list, with state filters and quick-jump numbers](docs/screenshot.png)
 
 ## How it works
 
