@@ -34,11 +34,13 @@ Claude Code emits OSC 7501 itself, so no agent hooks are needed. Other agents sh
 
 ```
 Sources/
-  main.swift        app delegate, window, NSTableView list, key handling (milestone 1)
+  main.swift        app delegate, dense-list window, filter bar, key handling
   Rex.swift         runs /opt/homebrew/bin/rex: snapshot, events, jump
-  Model.swift       Agent rows, sort order, applying events
-Info.plist          bundle ID (e.g. com.allank.horde), name, LSMinimumSystemVersion
-build.sh            swiftc → Horde.app/Contents/MacOS/Horde, copy Info.plist, codesign -s -
+  Model.swift       Agent rows, sort order, filter matching
+  Events.swift      long-running rex events follower
+Info.plist          bundle ID (com.allank.horde), name, CFBundleIconFile, LSMinimumSystemVersion
+docs/brand/Horde.icns  macOS app and title-bar icon (all iconset sizes)
+build.sh            swiftc → Horde.app/Contents/MacOS/Horde, copy Info.plist + Horde.icns, codesign -s -
 ```
 
 The file split is a starting point. Milestone 1 needs only `main.swift`.
@@ -46,13 +48,14 @@ The file split is a starting point. Milestone 1 needs only `main.swift`.
 - **Process calls:** `rex` runs through `Process` with an absolute path, off the main thread. Results go back to the main thread to update the table.
 - **Events:** one long-running `rex events --all --json` child (`Events.swift`). Status, title, and session/tab/pane changes trigger a re-snapshot, debounced by 0.5 s, and only while Horde is on screen; showing it refreshes anyway. When the stream ends, Horde waits 3 s, re-snapshots and starts it again.
 
-### View
+### View (ADR 0007)
 
-- `NSWindow` (titled, small, floating) containing an `NSTableView`, which handles up and down by itself.
-- Sort: blocked, then failed, then done, then working; newest first within each.
-- Row, on two lines: state glyph, **session label**, pane title, age; then `msg`. A session can hold several agents, so the pane title names each one. Claude Code sets the title to its conversation name. Without a title, the row shows the working directory's folder name. Idle agents stay in the list.
-- Keys: up/down move, Enter jumps, Escape hides (runs `omniwmctl command scratchpad toggle 3`; ADR 0006). Click on a row jumps too.
-- After a jump, Horde hides (scratchpad toggle) and then activates Rex (`com.superlogical.rex`). If the jump fails, Horde stays up and shows the error.
+- Dark `NSWindow` (transparent unified titlebar, floating in scratchpad 3) with the Horde robot head icon, `HORDE` wordmark, live state filter pills (`All`, `Blocked`, `Done`, `Working`), a collapsible `/` filter bar, a dense `NSTableView`, and a footer showing the full selected message.
+- Sort: blocked, then error, then done, then working, then idle; newest first within each.
+- Dense single-line rows (34 pt): `1–9` keycap, state glyph, monospaced **session label**, pane title, truncated inline `msg`, and age. Blocked/error rows carry a crimson (`#8E1B1B`) left bar and wash; selection uses gold (`#D4A23A`). A session can hold several agents, so the pane title names each one (Claude Code sets the title to its conversation name; without a title, the row shows the working directory's folder name). Idle agents stay in the list.
+- Filter: pressing `/` (or `⌘F`) opens a live filter field matching session, pane title and message. Arrows (`↑`/`↓`), `Tab` and `Return` keep working while filtering. First `Escape` clears and closes the filter; a second `Escape` hides Horde.
+- Keys: `↑`/`↓` or `j`/`k` move, `1–9` quick-jump, `Tab` cycles state pills, `/` filters, `Return` or click jumps, `Escape` clears filter then hides (`omniwmctl command scratchpad toggle 3`; ADR 0006), `⌘R` refreshes.
+- After a jump, Horde clears any active filter, hides (scratchpad toggle), and then activates Rex (`com.superlogical.rex`). If the jump fails, Horde stays up and shows the error in the footer.
 
 ### Hosting in OmniWM (owner applies; snippets go in `docs/install.md`)
 
