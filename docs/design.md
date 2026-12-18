@@ -53,8 +53,8 @@ The file split is a starting point. Milestone 1 needs only `main.swift`.
 - Dark `NSWindow` (transparent unified titlebar, floating in scratchpad 3) with the Horde robot head icon, `HORDE` wordmark, live state filter pills (`All`, `Blocked`, `Done`, `Working`), a collapsible `/` filter bar, a dense `NSTableView`, and a footer showing the full selected message.
 - Sort: blocked, then error, then done, then working, then idle; newest first within each.
 - Dense single-line rows (34 pt): `1–9` keycap, state glyph, monospaced **session label**, pane title, truncated inline `msg`, and age. Blocked/error rows carry a crimson (`#8E1B1B`) left bar and wash; selection uses gold (`#D4A23A`). A session can hold several agents, so the pane title names each one (Claude Code sets the title to its conversation name; without a title, the row shows the working directory's folder name). Idle agents stay in the list.
-- Filter: pressing `/` (or `⌘F`) opens a live filter field matching session, pane title and message. Arrows (`↑`/`↓`), `Tab` and `Return` keep working while filtering. First `Escape` clears and closes the filter; a second `Escape` hides Horde.
-- Keys: `↑`/`↓` or `j`/`k` move, `1–9` quick-jump, `Tab` cycles state pills, `/` filters, `Return` or click jumps, `Escape` clears filter then hides (`omniwmctl command scratchpad toggle 3`; ADR 0006), `⌘R` refreshes.
+- Filter: pressing `/` (or `⌘F`) opens a live filter field matching session, pane title and message. Arrows (`↑`/`↓`), `⌘1–9`, `Tab` and `Return` keep working while filtering. First `Escape` clears and closes the filter; a second `Escape` hides Horde.
+- Keys: `↑`/`↓` or `j`/`k` move, `⌘1–9` (or `1–9` in list mode) quick-jump, `Tab` cycles state pills, `/` filters, `Return` or click jumps, `Escape` clears filter then hides (`omniwmctl command scratchpad toggle 3`; ADR 0006), `⌘R` refreshes.
 - After a jump, Horde clears any active filter, hides (scratchpad toggle), and then activates Rex (`com.superlogical.rex`). If the jump fails, Horde stays up and shows the error in the footer.
 
 ### Hosting in OmniWM (owner applies; snippets go in `docs/install.md`)

@@ -28,7 +28,7 @@ Agents such as Claude Code report what they are doing to the terminal with the [
 
 Then add the OmniWM snippets in [`docs/install.md`](docs/install.md): a scratchpad rule, the Hyper+A hotkey, and an `init.luau` block that opens Horde hidden at login.
 
-**Keys:** ↑/↓ or `j`/`k` move, `1–9` quick-jump, `/` (or ⌘F) filters by session, title or message, `Tab` cycles state filters, Return or click jumps, Escape clears the filter first and hides Horde on a second press, ⌘R refreshes.
+**Keys:** ↑/↓ or `j`/`k` move, `⌘1–9` (or `1–9` in list mode) quick-jump, `/` (or ⌘F) filters by session, title or message, `Tab` cycles state filters, Return or click jumps, Escape clears the filter first and hides Horde on a second press, ⌘R refreshes.
 
 ## Requirements
 

@@ -790,9 +790,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
         }
 
         if isFilterOpen {
-            footerRight.stringValue = "↑↓ move · ⏎ open · Tab state · Esc clear"
+            footerRight.stringValue = "↑↓ · ⌘1-9 · ⏎ open · Tab state · Esc clear"
         } else {
-            footerRight.stringValue = "/ filter · ↑↓/jk · 1-9 · Tab · ⏎ · Esc"
+            footerRight.stringValue = "/ filter · ↑↓/jk · ⌘1-9 · Tab · ⏎ · Esc"
         }
     }
 
@@ -850,6 +850,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
         do { try ctl.run() } catch { NSApp.hide(nil); then() }
     }
 
+    @objc func jumpToSlot(_ sender: NSMenuItem) {
+        let row = sender.tag
+        guard row >= 0, row < visibleAgents.count else { return }
+        table.selectRowIndexes([row], byExtendingSelection: false)
+        table.scrollRowToVisible(row)
+        choose(row, via: "⌘\(row + 1)")
+    }
+
     func buildMenu() {
         let main = NSMenu()
         let appItem = NSMenuItem()
@@ -857,6 +865,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "Filter", action: #selector(openFilter), keyEquivalent: "f")
         appMenu.addItem(withTitle: "Refresh", action: #selector(refresh), keyEquivalent: "r")
+        appMenu.addItem(.separator())
+        for n in 1...9 {
+            let item = NSMenuItem(title: "Jump to Agent \(n)", action: #selector(jumpToSlot(_:)), keyEquivalent: "\(n)")
+            item.target = self
+            item.tag = n - 1
+            appMenu.addItem(item)
+        }
+        appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Quit Horde", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         NSApp.mainMenu = main

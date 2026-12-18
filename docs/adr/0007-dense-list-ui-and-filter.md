@@ -28,7 +28,7 @@ The owner picked `dense-list` for the shipping app and asked for a keyboard-firs
 - Keep state filter pills (`All`, `Blocked`, `Done`, `Working`) in the header, cycled with `Tab` or click.
 - Add a collapsible **`/` filter bar** (`⌘F` alias):
   - Typing narrows rows live, matching every whitespace-separated token case-insensitively across session label, pane title, and message.
-  - `↑`/`↓` and `Return` keep working directly inside the filter field via `NSTextFieldDelegate.control(_:textView:doCommandBy:)`, and `Tab` continues to cycle state pills.
+  - `↑`/`↓`, `⌘1–9`, and `Return` keep working directly inside the filter field (`↑`/`↓`/`Return`/`Tab`/`Escape` via `NSTextFieldDelegate.control(_:textView:doCommandBy:)`; `⌘1–9` via `NSApp.mainMenu` key equivalents).
   - First `Escape` clears and closes the filter bar and restores focus to the table; a second `Escape` hides Horde via OmniWM scratchpad toggle 3 (ADR 0006).
   - Single-key shortcuts (`j`/`k`, `1–9`, `/`) only fire when the table has focus, so they never clash with typing in the filter field.
 - Bundle `docs/brand/Horde.icns` (built from Allan's 2048 px transparent robot head PNG) into `Horde.app/Contents/Resources/Horde.icns`, reference it from `Info.plist`, and render a small version in the custom title bar.
