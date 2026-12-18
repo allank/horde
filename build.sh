@@ -6,8 +6,9 @@ set -eu
 cd "$(dirname "$0")"
 app=build/Horde.app
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Info.plist "$app/Contents/Info.plist"
+cp docs/brand/Horde.icns "$app/Contents/Resources/Horde.icns"
 swiftc -O -framework AppKit -o "$app/Contents/MacOS/Horde" Sources/*.swift
 codesign --force --sign - "$app"
 echo "built $app"

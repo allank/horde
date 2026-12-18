@@ -6,6 +6,8 @@
 	<string>Horde</string>
 	<key>CFBundleExecutable</key>
 	<string>Horde</string>
+	<key>CFBundleIconFile</key>
+	<string>Horde.icns</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.allank.horde</string>
 	<key>CFBundleName</key>
