@@ -31,6 +31,15 @@ func sorted(_ agents: [Agent]) -> [Agent] {
     }
 }
 
+/// Case-insensitive match across session label, pane title, and status message.
+/// Every whitespace-separated word in `query` must appear in at least one field.
+func matches(_ agent: Agent, query: String) -> Bool {
+    let tokens = query.split(whereSeparator: \.isWhitespace)
+    if tokens.isEmpty { return true }
+    let haystack = "\(agent.sessionLabel) \(agent.title) \(agent.msg)".lowercased()
+    return tokens.allSatisfy { haystack.contains($0.lowercased()) }
+}
+
 /// "now", "5m", "3h", "2d".
 func age(_ date: Date?, now: Date = Date()) -> String {
     guard let date else { return "" }

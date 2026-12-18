@@ -1,88 +1,265 @@
-// Horde: lists Rex agents by state. Shown from OmniWM scratchpad 3 on Hyper+A (ADR 0006).
+// Horde: lists Rex agents by state in a dense keyboard-first list.
+// Shown from OmniWM scratchpad 3 on Hyper+A (ADR 0006, ADR 0007).
 import AppKit
 
-/// Table that turns Return and Escape into actions; arrows are native.
-final class ListView: NSTableView {
-    var onChoose: (Int) -> Void = { _ in }
-    var onEscape: () -> Void = {}
-    override func keyDown(with event: NSEvent) {
-        switch event.keyCode {
-        case 36, 76: onChoose(selectedRow)   // Return, keypad Enter
-        case 53: onEscape()                  // Escape
-        default: super.keyDown(with: event)
-        }
+// MARK: - Brand & Theme
+
+extension NSColor {
+    static func hex(_ v: UInt32, alpha: CGFloat = 1) -> NSColor {
+        NSColor(
+            srgbRed: CGFloat((v >> 16) & 0xFF) / 255,
+            green: CGFloat((v >> 8) & 0xFF) / 255,
+            blue: CGFloat(v & 0xFF) / 255,
+            alpha: alpha
+        )
     }
+}
+
+enum Brand {
+    static let crimson       = NSColor.hex(0x8E1B1B)
+    static let crimsonBright = NSColor.hex(0xE04F4F)
+    static let crimsonWash   = NSColor.hex(0x8E1B1B, alpha: 0.22)
+    static let gold          = NSColor.hex(0xD4A23A)
+    static let goldWash      = NSColor.hex(0xD4A23A, alpha: 0.16)
+    static let bg            = NSColor.hex(0x151313)
+    static let surface       = NSColor.hex(0x1D1A19)
+    static let filterBg      = NSColor.hex(0x1A1716)
+    static let border        = NSColor.hex(0x312B28)
+    static let textPrimary   = NSColor.hex(0xF3EFEA)
+    static let textSecondary = NSColor.hex(0xA69F98)
+    static let textMuted     = NSColor.hex(0x6E6760)
+    static let doneGreen     = NSColor.hex(0x4CC36B)
+    static let workingBlue   = NSColor.hex(0x5CA4FF)
 }
 
 extension AgentState {
     var symbol: (name: String, color: NSColor) {
         switch self {
-        case .blocked: ("exclamationmark.circle.fill", .systemOrange)
-        case .error: ("xmark.octagon.fill", .systemRed)
-        case .done: ("checkmark.circle.fill", .systemGreen)
-        case .working: ("circle.dotted.circle", .systemBlue)
-        case .idle: ("moon.zzz", .secondaryLabelColor)
+        case .blocked: ("exclamationmark.circle.fill", Brand.crimsonBright)
+        case .error:   ("xmark.octagon.fill",          Brand.crimsonBright)
+        case .done:    ("checkmark.circle.fill",       Brand.doneGreen)
+        case .working: ("circle.dotted.circle",        Brand.workingBlue)
+        case .idle:    ("moon.zzz",                    Brand.textMuted)
         }
+    }
+
+    var isUrgent: Bool { self == .blocked || self == .error }
+}
+
+// MARK: - Table & Row Views
+
+/// Table that turns Return, Escape, Tab, /, j/k, and 1–9 into actions; arrows are native.
+final class ListView: NSTableView {
+    var onChoose: (Int) -> Void = { _ in }
+    var onEscape: () -> Void = {}
+    var onCycleFilter: () -> Void = {}
+    var onOpenFilter: () -> Void = {}
+
+    override func keyDown(with event: NSEvent) {
+        switch event.keyCode {
+        case 36, 76: onChoose(selectedRow); return       // Return, keypad Enter
+        case 53:     onEscape(); return                  // Escape
+        case 48:     onCycleFilter(); return             // Tab
+        default: break
+        }
+        let mods = event.modifierFlags.intersection([.command, .control, .option])
+        if mods.isEmpty, let chars = event.charactersIgnoringModifiers {
+            switch chars {
+            case "/":
+                onOpenFilter(); return
+            case "j":
+                moveSelection(by: 1); return
+            case "k":
+                moveSelection(by: -1); return
+            case "1"..."9":
+                if let n = Int(chars), n - 1 < numberOfRows {
+                    selectRowIndexes([n - 1], byExtendingSelection: false)
+                    onChoose(n - 1)
+                    return
+                }
+            default: break
+            }
+        }
+        super.keyDown(with: event)
+    }
+
+    func moveSelection(by delta: Int) {
+        guard numberOfRows > 0 else { return }
+        let base = selectedRow >= 0 ? selectedRow : 0
+        let next = min(max(base + delta, 0), numberOfRows - 1)
+        selectRowIndexes([next], byExtendingSelection: false)
+        scrollRowToVisible(next)
     }
 }
 
-/// Two lines: glyph, session label, pane title and age; then the message (docs/design.md, View).
-final class AgentRowView: NSTableCellView {
+final class DenseRowView: NSTableRowView {
+    var isUrgent = false
+    override var isEmphasized: Bool { get { false } set {} }
+
+    override func drawBackground(in dirtyRect: NSRect) {
+        if isUrgent && !isSelected {
+            Brand.crimsonWash.setFill()
+            bounds.fill()
+            Brand.crimson.setFill()
+            NSRect(x: 0, y: 0, width: 3, height: bounds.height).fill()
+        } else {
+            Brand.bg.setFill()
+            bounds.fill()
+        }
+        Brand.border.withAlphaComponent(0.55).setFill()
+        NSRect(x: 12, y: bounds.height - 1, width: bounds.width - 24, height: 1).fill()
+    }
+
+    override func drawSelection(in dirtyRect: NSRect) {
+        Brand.goldWash.setFill()
+        bounds.fill()
+        Brand.gold.setFill()
+        NSRect(x: 0, y: 0, width: 3.5, height: bounds.height).fill()
+    }
+}
+
+/// Single-line dense row: keycap (1–9), state glyph, session label, pane title, message, age.
+final class DenseCellView: NSTableCellView {
+    let keycap = NSTextField(labelWithString: "")
     let glyph = NSImageView()
     let session = NSTextField(labelWithString: "")
     let title = NSTextField(labelWithString: "")
-    let msg = NSTextField(labelWithString: "")
+    let message = NSTextField(labelWithString: "")
     let when = NSTextField(labelWithString: "")
 
     init() {
         super.init(frame: .zero)
-        session.font = .systemFont(ofSize: 13, weight: .semibold)
-        session.setContentCompressionResistancePriority(.required, for: .horizontal)
-        title.font = .systemFont(ofSize: 13)
-        title.lineBreakMode = .byTruncatingTail
-        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        msg.font = .systemFont(ofSize: 12)
-        msg.textColor = .secondaryLabelColor
-        msg.lineBreakMode = .byTruncatingTail
-        msg.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        when.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-        when.textColor = .tertiaryLabelColor
-        when.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        let top = NSStackView(views: [glyph, session, title, NSView(), when])
-        top.spacing = 8
-        let views = [top, msg]
+        keycap.font = .monospacedSystemFont(ofSize: 10, weight: .semibold)
+        keycap.alignment = .center
+        keycap.wantsLayer = true
+        keycap.layer?.cornerRadius = 3
+        keycap.layer?.borderWidth = 1
+
+        session.font = .monospacedSystemFont(ofSize: 12, weight: .bold)
+        session.textColor = Brand.textPrimary
+        session.lineBreakMode = .byTruncatingTail
+
+        title.font = .systemFont(ofSize: 12.5, weight: .medium)
+        title.textColor = Brand.textPrimary
+        title.lineBreakMode = .byTruncatingTail
+
+        message.font = .systemFont(ofSize: 12, weight: .regular)
+        message.textColor = Brand.textSecondary
+        message.lineBreakMode = .byTruncatingTail
+        message.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        when.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        when.textColor = Brand.textMuted
+        when.alignment = .right
+
+        let views: [NSView] = [keycap, glyph, session, title, message, when]
         views.forEach { $0.translatesAutoresizingMaskIntoConstraints = false; addSubview($0) }
+
         NSLayoutConstraint.activate([
-            glyph.widthAnchor.constraint(equalToConstant: 16),
-            top.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
-            top.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
-            top.topAnchor.constraint(equalTo: topAnchor, constant: 5),
-            msg.leadingAnchor.constraint(equalTo: session.leadingAnchor),
-            msg.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
-            msg.topAnchor.constraint(equalTo: top.bottomAnchor, constant: 2),
+            keycap.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            keycap.centerYAnchor.constraint(equalTo: centerYAnchor),
+            keycap.widthAnchor.constraint(equalToConstant: 18),
+            keycap.heightAnchor.constraint(equalToConstant: 16),
+
+            glyph.leadingAnchor.constraint(equalTo: keycap.trailingAnchor, constant: 8),
+            glyph.centerYAnchor.constraint(equalTo: centerYAnchor),
+            glyph.widthAnchor.constraint(equalToConstant: 14),
+            glyph.heightAnchor.constraint(equalToConstant: 14),
+
+            session.leadingAnchor.constraint(equalTo: glyph.trailingAnchor, constant: 8),
+            session.centerYAnchor.constraint(equalTo: centerYAnchor),
+            session.widthAnchor.constraint(equalToConstant: 104),
+
+            title.leadingAnchor.constraint(equalTo: session.trailingAnchor, constant: 8),
+            title.centerYAnchor.constraint(equalTo: centerYAnchor),
+            title.widthAnchor.constraint(equalToConstant: 175),
+
+            message.leadingAnchor.constraint(equalTo: title.trailingAnchor, constant: 10),
+            message.centerYAnchor.constraint(equalTo: centerYAnchor),
+            message.trailingAnchor.constraint(equalTo: when.leadingAnchor, constant: -10),
+
+            when.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
+            when.centerYAnchor.constraint(equalTo: centerYAnchor),
+            when.widthAnchor.constraint(equalToConstant: 34),
         ])
     }
+
     required init?(coder: NSCoder) { fatalError() }
 
-    func show(_ a: Agent) {
+    func show(_ a: Agent, index: Int, selected: Bool) {
+        if index < 9 {
+            keycap.isHidden = false
+            keycap.stringValue = "\(index + 1)"
+            keycap.textColor = selected ? Brand.bg : (a.state.isUrgent ? Brand.gold : Brand.textMuted)
+            keycap.layer?.backgroundColor = selected ? Brand.gold.cgColor : Brand.surface.cgColor
+            keycap.layer?.borderColor = (selected ? Brand.gold : Brand.border).cgColor
+        } else {
+            keycap.isHidden = true
+        }
+
         let (name, color) = a.state.symbol
-        glyph.image = NSImage(systemSymbolName: name, accessibilityDescription: a.state.rawValue)
+        let cfg = NSImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
+        glyph.image = NSImage(systemSymbolName: name, accessibilityDescription: a.state.rawValue)?
+            .withSymbolConfiguration(cfg)
         glyph.contentTintColor = color
         glyph.toolTip = a.state.rawValue
+
         session.stringValue = a.sessionLabel
+        session.textColor = selected ? Brand.gold : Brand.textPrimary
         title.stringValue = a.title
-        msg.stringValue = a.msg.isEmpty ? a.state.rawValue : a.msg
+        message.stringValue = a.msg.isEmpty ? a.state.rawValue : a.msg
+        message.textColor = a.state.isUrgent ? Brand.textPrimary.withAlphaComponent(0.92) : Brand.textSecondary
         when.stringValue = age(a.updatedAt)
     }
 }
 
+// MARK: - App Delegate
+
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+    enum StateFilter: Int, CaseIterable {
+        case all, blocked, done, working
+
+        var title: String {
+            switch self {
+            case .all:     "All"
+            case .blocked: "Blocked"
+            case .done:    "Done"
+            case .working: "Working"
+            }
+        }
+
+        func matches(_ a: Agent) -> Bool {
+            switch self {
+            case .all:     true
+            case .blocked: a.state == .blocked
+            case .done:    a.state == .done
+            case .working: a.state == .working
+            }
+        }
+    }
+
     var window: NSWindow!
     let table = ListView()
-    let status = NSTextField(labelWithString: "loading…")
-    var agents: [Agent] = []
+    let emptyLabel = NSTextField(labelWithString: "loading…")
+    let footerMsg = NSTextField(labelWithString: "loading…")
+    let footerRight = NSTextField(labelWithString: "")
+
+    let filterBar = NSView()
+    let filterField = NSTextField()
+    let filterCount = NSTextField(labelWithString: "")
+    var filterBarHeight: NSLayoutConstraint!
+    var isFilterOpen = false
+    var filterText = ""
+
+    var filterButtons: [StateFilter: NSButton] = [:]
+    var activeFilter: StateFilter = .all
+
+    var allAgents: [Agent] = []
+    var visibleAgents: [Agent] = []
+    var hasLoadedOnce = false
+    var statusOverride: (text: String, color: NSColor)?
     var loading = false
     var again = false          // a change arrived during a refresh
     var pending: DispatchWorkItem?
@@ -91,37 +268,246 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
 
     func applicationDidFinishLaunching(_ note: Notification) {
         buildMenu()
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 380),
-                          styleMask: [.titled, .closable, .resizable],
-                          backing: .buffered, defer: false)
+
+        window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 780, height: 360),
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        window.appearance = NSAppearance(named: .darkAqua)
         window.title = "Horde"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = Brand.bg
+        window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
+        window.minSize = NSSize(width: 560, height: 220)
         window.center()
 
+        let root = NSView()
+        root.wantsLayer = true
+        root.layer?.backgroundColor = Brand.bg.cgColor
+        window.contentView = root
+
+        // Header bar
+        let header = NSView()
+        header.wantsLayer = true
+        header.layer?.backgroundColor = Brand.surface.cgColor
+        header.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(header)
+
+        let iconView = NSImageView()
+        iconView.image = loadAppIcon()
+        iconView.imageScaling = .scaleProportionallyUpOrDown
+        iconView.translatesAutoresizingMaskIntoConstraints = false
+
+        let wordmark = NSTextField(labelWithString: "HORDE")
+        wordmark.font = .systemFont(ofSize: 13.5, weight: .heavy)
+        wordmark.textColor = Brand.gold
+        wordmark.translatesAutoresizingMaskIntoConstraints = false
+
+        let filterStack = NSStackView()
+        filterStack.orientation = .horizontal
+        filterStack.spacing = 6
+        filterStack.translatesAutoresizingMaskIntoConstraints = false
+        for f in StateFilter.allCases {
+            let btn = NSButton(title: "\(f.title) 0", target: self, action: #selector(stateFilterClicked(_:)))
+            btn.tag = f.rawValue
+            btn.isBordered = false
+            btn.wantsLayer = true
+            btn.layer?.cornerRadius = 5
+            btn.translatesAutoresizingMaskIntoConstraints = false
+            btn.heightAnchor.constraint(equalToConstant: 22).isActive = true
+            btn.widthAnchor.constraint(greaterThanOrEqualToConstant: 64).isActive = true
+            filterButtons[f] = btn
+            filterStack.addArrangedSubview(btn)
+        }
+
+        let headerSep = NSView()
+        headerSep.wantsLayer = true
+        headerSep.layer?.backgroundColor = Brand.border.cgColor
+        headerSep.translatesAutoresizingMaskIntoConstraints = false
+
+        [iconView, wordmark, filterStack, headerSep].forEach { header.addSubview($0) }
+
+        // Collapsible `/` filter bar
+        filterBar.wantsLayer = true
+        filterBar.layer?.backgroundColor = Brand.filterBg.cgColor
+        filterBar.layer?.masksToBounds = true
+        filterBar.isHidden = true
+        filterBar.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(filterBar)
+
+        let slashBadge = NSTextField(labelWithString: "/")
+        slashBadge.font = .monospacedSystemFont(ofSize: 12, weight: .bold)
+        slashBadge.textColor = Brand.gold
+        slashBadge.alignment = .center
+        slashBadge.wantsLayer = true
+        slashBadge.layer?.backgroundColor = Brand.goldWash.cgColor
+        slashBadge.layer?.cornerRadius = 4
+        slashBadge.layer?.borderWidth = 1
+        slashBadge.layer?.borderColor = Brand.gold.withAlphaComponent(0.55).cgColor
+        slashBadge.translatesAutoresizingMaskIntoConstraints = false
+
+        filterField.isBordered = false
+        filterField.drawsBackground = false
+        filterField.focusRingType = .none
+        filterField.font = .systemFont(ofSize: 12.5, weight: .regular)
+        filterField.textColor = Brand.textPrimary
+        filterField.placeholderAttributedString = NSAttributedString(
+            string: "Filter by session, pane title, or message…",
+            attributes: [.foregroundColor: Brand.textMuted, .font: NSFont.systemFont(ofSize: 12.5)]
+        )
+        filterField.delegate = self
+        filterField.translatesAutoresizingMaskIntoConstraints = false
+
+        filterCount.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        filterCount.textColor = Brand.textMuted
+        filterCount.alignment = .right
+        filterCount.setContentCompressionResistancePriority(.required, for: .horizontal)
+        filterCount.translatesAutoresizingMaskIntoConstraints = false
+
+        let filterSep = NSView()
+        filterSep.wantsLayer = true
+        filterSep.layer?.backgroundColor = Brand.border.cgColor
+        filterSep.translatesAutoresizingMaskIntoConstraints = false
+
+        [slashBadge, filterField, filterCount, filterSep].forEach { filterBar.addSubview($0) }
+
+        // Table
         let column = NSTableColumn(identifier: .init("agent"))
         column.resizingMask = .autoresizingMask
         table.addTableColumn(column)
         table.headerView = nil
-        table.rowHeight = 46
-        table.style = .fullWidth
+        table.rowHeight = 34
+        table.intercellSpacing = .zero
+        table.backgroundColor = Brand.bg
+        table.style = .plain
+        table.focusRingType = .none
         table.dataSource = self
         table.delegate = self
         table.target = self
         table.action = #selector(clicked)
         table.onChoose = { [weak self] row in self?.choose(row, via: "Return") }
-        table.onEscape = { [weak self] in self?.hide() }
+        table.onEscape = { [weak self] in self?.handleEscape() }
+        table.onCycleFilter = { [weak self] in self?.cycleStateFilter() }
+        table.onOpenFilter = { [weak self] in self?.openFilter() }
 
         let scroll = NSScrollView()
         scroll.documentView = table
         scroll.hasVerticalScroller = true
-        status.font = .systemFont(ofSize: 11)
-        status.textColor = .secondaryLabelColor
-        let stack = NSStackView(views: [scroll, status])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.edgeInsets = NSEdgeInsets(top: 12, left: 12, bottom: 10, right: 12)
-        scroll.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -24).isActive = true
-        window.contentView = stack
+        scroll.drawsBackground = true
+        scroll.backgroundColor = Brand.bg
+        scroll.borderType = .noBorder
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(scroll)
+
+        emptyLabel.font = .systemFont(ofSize: 12.5, weight: .medium)
+        emptyLabel.textColor = Brand.textMuted
+        emptyLabel.alignment = .center
+        emptyLabel.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(emptyLabel)
+
+        // Footer bar
+        let footer = NSView()
+        footer.wantsLayer = true
+        footer.layer?.backgroundColor = Brand.surface.cgColor
+        footer.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(footer)
+
+        let footerSep = NSView()
+        footerSep.wantsLayer = true
+        footerSep.layer?.backgroundColor = Brand.border.cgColor
+        footerSep.translatesAutoresizingMaskIntoConstraints = false
+
+        footerMsg.font = .systemFont(ofSize: 11.5, weight: .medium)
+        footerMsg.textColor = Brand.textSecondary
+        footerMsg.lineBreakMode = .byTruncatingTail
+        footerMsg.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        footerMsg.translatesAutoresizingMaskIntoConstraints = false
+
+        footerRight.font = .monospacedSystemFont(ofSize: 10.5, weight: .regular)
+        footerRight.textColor = Brand.textMuted
+        footerRight.setContentCompressionResistancePriority(.required, for: .horizontal)
+        footerRight.translatesAutoresizingMaskIntoConstraints = false
+
+        [footerSep, footerMsg, footerRight].forEach { footer.addSubview($0) }
+
+        filterBarHeight = filterBar.heightAnchor.constraint(equalToConstant: 0)
+
+        NSLayoutConstraint.activate([
+            header.topAnchor.constraint(equalTo: root.topAnchor),
+            header.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            header.heightAnchor.constraint(equalToConstant: 46),
+
+            iconView.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 74),
+            iconView.centerYAnchor.constraint(equalTo: header.centerYAnchor, constant: 0.5),
+            iconView.widthAnchor.constraint(equalToConstant: 26),
+            iconView.heightAnchor.constraint(equalToConstant: 26),
+
+            wordmark.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 7),
+            wordmark.centerYAnchor.constraint(equalTo: header.centerYAnchor, constant: 0.5),
+
+            filterStack.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -14),
+            filterStack.centerYAnchor.constraint(equalTo: header.centerYAnchor, constant: 0.5),
+
+            headerSep.leadingAnchor.constraint(equalTo: header.leadingAnchor),
+            headerSep.trailingAnchor.constraint(equalTo: header.trailingAnchor),
+            headerSep.bottomAnchor.constraint(equalTo: header.bottomAnchor),
+            headerSep.heightAnchor.constraint(equalToConstant: 1),
+
+            filterBar.topAnchor.constraint(equalTo: header.bottomAnchor),
+            filterBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            filterBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            filterBarHeight,
+
+            slashBadge.leadingAnchor.constraint(equalTo: filterBar.leadingAnchor, constant: 12),
+            slashBadge.centerYAnchor.constraint(equalTo: filterBar.centerYAnchor),
+            slashBadge.widthAnchor.constraint(equalToConstant: 20),
+            slashBadge.heightAnchor.constraint(equalToConstant: 19),
+
+            filterField.leadingAnchor.constraint(equalTo: slashBadge.trailingAnchor, constant: 9),
+            filterField.centerYAnchor.constraint(equalTo: filterBar.centerYAnchor),
+            filterField.trailingAnchor.constraint(equalTo: filterCount.leadingAnchor, constant: -10),
+
+            filterCount.trailingAnchor.constraint(equalTo: filterBar.trailingAnchor, constant: -14),
+            filterCount.centerYAnchor.constraint(equalTo: filterBar.centerYAnchor),
+
+            filterSep.leadingAnchor.constraint(equalTo: filterBar.leadingAnchor),
+            filterSep.trailingAnchor.constraint(equalTo: filterBar.trailingAnchor),
+            filterSep.bottomAnchor.constraint(equalTo: filterBar.bottomAnchor),
+            filterSep.heightAnchor.constraint(equalToConstant: 1),
+
+            scroll.topAnchor.constraint(equalTo: filterBar.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: footer.topAnchor),
+
+            emptyLabel.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
+            emptyLabel.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
+
+            footer.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            footer.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            footer.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            footer.heightAnchor.constraint(equalToConstant: 34),
+
+            footerSep.topAnchor.constraint(equalTo: footer.topAnchor),
+            footerSep.leadingAnchor.constraint(equalTo: footer.leadingAnchor),
+            footerSep.trailingAnchor.constraint(equalTo: footer.trailingAnchor),
+            footerSep.heightAnchor.constraint(equalToConstant: 1),
+
+            footerMsg.leadingAnchor.constraint(equalTo: footer.leadingAnchor, constant: 14),
+            footerMsg.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
+            footerMsg.trailingAnchor.constraint(lessThanOrEqualTo: footerRight.leadingAnchor, constant: -12),
+
+            footerRight.trailingAnchor.constraint(equalTo: footer.trailingAnchor, constant: -14),
+            footerRight.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
+        ])
+
+        updateFilterPillStyles()
+        updateFooter()
 
         window.initialFirstResponder = table
         window.makeKeyAndOrderFront(nil)
@@ -140,8 +526,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
             MainActor.assumeIsolated {
                 guard let self, self.onScreen else { return }
                 self.table.reloadData()
+                self.refreshVisibleRowVisuals()
             }
         }
+    }
+
+    func loadAppIcon() -> NSImage? {
+        if let url = Bundle.main.url(forResource: "Horde", withExtension: "icns"),
+           let img = NSImage(contentsOf: url) {
+            return img
+        }
+        return NSApp.applicationIconImage
     }
 
     var onScreen: Bool { window.isVisible && window.occlusionState.contains(.visible) }
@@ -154,10 +549,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
     }
 
-    // Each time Horde comes forward the list takes keys and re-reads Rex,
-    // until live updates (milestone 4) keep it current.
     func applicationDidBecomeActive(_ note: Notification) {
-        window.makeFirstResponder(table)
+        if isFilterOpen {
+            window.makeFirstResponder(filterField)
+        } else {
+            window.makeFirstResponder(table)
+        }
         refresh()
     }
 
@@ -168,48 +565,238 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
+    // MARK: - Data Refresh & Filtering
+
     @objc func refresh() {
         guard !loading else { again = true; return }
         loading = true
         Task {
             do {
-                show(sorted(try await Rex.snapshot()))
+                let fresh = sorted(try await Rex.snapshot())
+                statusOverride = nil
+                hasLoadedOnce = true
+                allAgents = fresh
+                applyFilters(preservingSelection: true)
             } catch {
-                status.stringValue = "Can't read Rex: \(error)"
+                hasLoadedOnce = true
+                statusOverride = ("Can't read Rex: \(error)", Brand.crimsonBright)
+                updateFooter()
             }
             loading = false
             if again { again = false; refresh() }
         }
     }
 
-    /// Replaces the rows, keeping the selection on the same pane where possible.
-    func show(_ new: [Agent]) {
-        let old = table.selectedRow
-        let selected = old >= 0 && old < agents.count ? agents[old].block : nil
-        agents = new
+    func applyFilters(preservingSelection: Bool) {
+        let oldRow = table.selectedRow
+        let selectedBlock = (preservingSelection && oldRow >= 0 && oldRow < visibleAgents.count)
+            ? visibleAgents[oldRow].block
+            : nil
+
+        let stateMatched = allAgents.filter { activeFilter.matches($0) }
+        let filtered = stateMatched.filter { matches($0, query: filterText) }
+        visibleAgents = filtered
+
+        updateFilterPillStyles()
         table.reloadData()
-        // Stay on the same pane; if it's gone, stay at the same position.
-        let row = new.firstIndex { $0.block == selected } ?? min(max(old, 0), new.count - 1)
-        if !new.isEmpty {
+
+        if !visibleAgents.isEmpty {
+            let row = selectedBlock.flatMap { id in visibleAgents.firstIndex { $0.block == id } }
+                ?? min(max(oldRow, 0), visibleAgents.count - 1)
             table.selectRowIndexes([row], byExtendingSelection: false)
             table.scrollRowToVisible(row)
         }
-        let blocked = new.filter { $0.state == .blocked }.count
-        status.stringValue = new.isEmpty
-            ? "No agents are reporting status."
-            : "\(new.count) agents, \(blocked) blocked   ·   live"
+
+        if isFilterOpen {
+            filterCount.stringValue = "\(visibleAgents.count) of \(stateMatched.count)  ·  Esc clear"
+        }
+
+        if visibleAgents.isEmpty {
+            emptyLabel.isHidden = false
+            if !hasLoadedOnce {
+                emptyLabel.stringValue = "loading…"
+            } else if allAgents.isEmpty {
+                emptyLabel.stringValue = "No agents are reporting status."
+            } else if !filterText.trimmingCharacters(in: .whitespaces).isEmpty {
+                emptyLabel.stringValue = "No agents match \"\(filterText)\""
+            } else {
+                emptyLabel.stringValue = "No \(activeFilter.title.lowercased()) agents."
+            }
+        } else {
+            emptyLabel.isHidden = true
+        }
+
+        refreshVisibleRowVisuals()
+        updateFooter()
     }
 
-    func numberOfRows(in tableView: NSTableView) -> Int { agents.count }
+    func updateFilterPillStyles() {
+        for (f, btn) in filterButtons {
+            let count = allAgents.filter { f.matches($0) }.count
+            let label = "\(f.title) \(count)"
+            btn.title = label
+            let active = (f == activeFilter)
+            let fg: NSColor
+            if f == .blocked {
+                btn.layer?.backgroundColor = active ? Brand.crimson.cgColor : (count > 0 ? Brand.crimsonWash.cgColor : NSColor.clear.cgColor)
+                fg = active ? Brand.textPrimary : (count > 0 ? Brand.crimsonBright : Brand.textMuted)
+                btn.layer?.borderWidth = active ? 1 : 0
+                btn.layer?.borderColor = Brand.gold.cgColor
+            } else {
+                btn.layer?.backgroundColor = active ? Brand.goldWash.cgColor : NSColor.clear.cgColor
+                fg = active ? Brand.gold : Brand.textSecondary
+                btn.layer?.borderWidth = active ? 1 : 0
+                btn.layer?.borderColor = Brand.gold.withAlphaComponent(0.7).cgColor
+            }
+            btn.attributedTitle = NSAttributedString(string: label, attributes: [
+                .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
+                .foregroundColor: fg,
+            ])
+        }
+    }
+
+    @objc func stateFilterClicked(_ sender: NSButton) {
+        if let f = StateFilter(rawValue: sender.tag) {
+            activeFilter = f
+            applyFilters(preservingSelection: true)
+            window.makeFirstResponder(isFilterOpen ? filterField : table)
+        }
+    }
+
+    func cycleStateFilter() {
+        let all = StateFilter.allCases
+        activeFilter = all[(activeFilter.rawValue + 1) % all.count]
+        applyFilters(preservingSelection: true)
+    }
+
+    @objc func openFilter() {
+        if !isFilterOpen {
+            isFilterOpen = true
+            filterBar.isHidden = false
+            filterBarHeight.constant = 36
+            window.contentView?.layoutSubtreeIfNeeded()
+        }
+        filterField.stringValue = filterText
+        window.makeFirstResponder(filterField)
+        filterField.currentEditor()?.selectAll(nil)
+        applyFilters(preservingSelection: true)
+    }
+
+    func closeAndClearFilter() {
+        isFilterOpen = false
+        filterText = ""
+        filterField.stringValue = ""
+        filterBarHeight.constant = 0
+        filterBar.isHidden = true
+        window.contentView?.layoutSubtreeIfNeeded()
+        window.makeFirstResponder(table)
+        applyFilters(preservingSelection: true)
+    }
+
+    func handleEscape() {
+        if isFilterOpen || !filterText.isEmpty {
+            closeAndClearFilter()
+        } else {
+            hide()
+        }
+    }
+
+    // MARK: - NSTextFieldDelegate (live filter field)
+
+    func controlTextDidChange(_ obj: Notification) {
+        guard obj.object as? NSTextField === filterField else { return }
+        filterText = filterField.stringValue
+        statusOverride = nil
+        applyFilters(preservingSelection: true)
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        guard control === filterField else { return false }
+        switch commandSelector {
+        case #selector(NSResponder.moveUp(_:)):
+            table.moveSelection(by: -1)
+            return true
+        case #selector(NSResponder.moveDown(_:)):
+            table.moveSelection(by: 1)
+            return true
+        case #selector(NSResponder.insertNewline(_:)):
+            choose(table.selectedRow, via: "Return")
+            return true
+        case #selector(NSResponder.insertTab(_:)):
+            cycleStateFilter()
+            return true
+        case #selector(NSResponder.cancelOperation(_:)):
+            closeAndClearFilter()
+            return true
+        default:
+            return false
+        }
+    }
+
+    // MARK: - Table Data Source & Delegate
+
+    func numberOfRows(in tableView: NSTableView) -> Int { visibleAgents.count }
+
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        let rv = DenseRowView()
+        rv.isUrgent = visibleAgents[row].state.isUrgent
+        return rv
+    }
 
     func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
-        let id = NSUserInterfaceItemIdentifier("agentRow")
-        let view = tableView.makeView(withIdentifier: id, owner: nil) as? AgentRowView ?? {
-            let v = AgentRowView(); v.identifier = id; return v
+        let id = NSUserInterfaceItemIdentifier("denseCell")
+        let view = tableView.makeView(withIdentifier: id, owner: nil) as? DenseCellView ?? {
+            let v = DenseCellView(); v.identifier = id; return v
         }()
-        view.show(agents[row])
+        view.show(visibleAgents[row], index: row, selected: row == tableView.selectedRow)
         return view
     }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        statusOverride = nil
+        refreshVisibleRowVisuals()
+        updateFooter()
+    }
+
+    func refreshVisibleRowVisuals() {
+        for r in 0..<visibleAgents.count {
+            if let cell = table.view(atColumn: 0, row: r, makeIfNecessary: false) as? DenseCellView {
+                cell.show(visibleAgents[r], index: r, selected: r == table.selectedRow)
+            }
+        }
+    }
+
+    func updateFooter() {
+        if let override = statusOverride {
+            footerMsg.textColor = override.color
+            footerMsg.stringValue = override.text
+        } else {
+            let row = table.selectedRow
+            if row >= 0 && row < visibleAgents.count {
+                let a = visibleAgents[row]
+                let body = a.msg.isEmpty ? a.state.rawValue : a.msg
+                footerMsg.textColor = Brand.textSecondary
+                footerMsg.stringValue = "\(a.sessionLabel) · \(a.title) — \(body)"
+            } else if !hasLoadedOnce {
+                footerMsg.textColor = Brand.textSecondary
+                footerMsg.stringValue = "loading…"
+            } else {
+                let blocked = allAgents.filter { $0.state == .blocked }.count
+                footerMsg.textColor = Brand.textSecondary
+                footerMsg.stringValue = allAgents.isEmpty
+                    ? "No agents are reporting status."
+                    : "\(allAgents.count) agents, \(blocked) blocked"
+            }
+        }
+
+        if isFilterOpen {
+            footerRight.stringValue = "↑↓ move · ⏎ open · Tab state · Esc clear"
+        } else {
+            footerRight.stringValue = "/ filter · ↑↓/jk · 1-9 · Tab · ⏎ · Esc"
+        }
+    }
+
+    // MARK: - Actions & Jump
 
     @objc func clicked() {
         if table.clickedRow >= 0 { choose(table.clickedRow, via: "click") }
@@ -218,15 +805,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
     /// Switches Rex to the chosen agent, hides Horde, and brings Rex forward.
     /// On failure Horde stays up and shows why.
     func choose(_ row: Int, via: String) {
-        guard row >= 0, row < agents.count else { return }
-        let agent = agents[row]
-        status.stringValue = "jumping to \(agent.sessionLabel) · \(agent.title)…"
+        guard row >= 0, row < visibleAgents.count else { return }
+        let agent = visibleAgents[row]
+        statusOverride = ("jumping to \(agent.sessionLabel) · \(agent.title)…", Brand.gold)
+        updateFooter()
         Task {
             do {
                 try await Rex.jump(to: agent)
+                if isFilterOpen || !filterText.isEmpty { closeAndClearFilter() }
+                statusOverride = nil
                 hide { Self.activateRex() }
             } catch {
-                status.stringValue = "Can't jump: \(error)"
+                statusOverride = ("Can't jump: \(error)", Brand.crimsonBright)
+                updateFooter()
             }
         }
     }
@@ -264,6 +855,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
         let appItem = NSMenuItem()
         main.addItem(appItem)
         let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "Filter", action: #selector(openFilter), keyEquivalent: "f")
         appMenu.addItem(withTitle: "Refresh", action: #selector(refresh), keyEquivalent: "r")
         appMenu.addItem(withTitle: "Quit Horde", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
