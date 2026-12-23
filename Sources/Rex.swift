@@ -42,12 +42,9 @@ enum Rex {
     }
     private struct Title: Decodable { let title: String? }
     private struct Pwd: Decodable { let pwd: String? }
-    private struct Status: Decodable {
-        struct R: Decodable { let state: String; let app: String?; let msg: String?; let updated_at: String? }
-        let records: [R]
-    }
 
-    /// Every pane that has a program-status record, as one Agent per pane.
+    /// Every pane that has a program-status record, as one Agent per pane, with
+    /// its sub-agents (records that carry an `id`) attached.
     static func snapshot() async throws -> [Agent] {
         let sessions = try JSONDecoder().decode(Sessions.self, from: await run(["ls", "--json"])).sessions
         return try await withThrowingTaskGroup(of: [Agent].self) { group in
@@ -67,14 +64,11 @@ enum Rex {
                 group.addTask {
                     // A pane that can't answer (e.g. not a terminal) just isn't an agent.
                     guard let data = try? await run(["block", "call", "-s", session, "-b", b.block_id, "program_status"]),
-                          let status = try? JSONDecoder().decode(Status.self, from: data) else { return nil }
-                    let records = status.records.compactMap { r in AgentState(rawValue: r.state).map { (r, $0) } }
-                    // Most urgent record wins, e.g. a blocked sub-task under an idle agent.
-                    guard let (r, state) = records.min(by: { $0.1.rank < $1.1.rank }) else { return nil }
+                          let records = decodeStatus(data),
+                          let status = PaneStatus(records: records) else { return nil }
                     let title = await paneTitle(session: session, block: b.block_id)
                     return Agent(session: session, sessionLabel: label, window: b.window_id ?? "",
-                                 block: b.block_id, title: title, state: state, app: r.app ?? "",
-                                 msg: r.msg ?? "", updatedAt: parseDate(r.updated_at))
+                                 block: b.block_id, title: title, status: status)
                 }
             }
             var found: [Agent] = []

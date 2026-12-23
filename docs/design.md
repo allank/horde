@@ -36,11 +36,12 @@ Claude Code emits OSC 7501 itself, so no agent hooks are needed. Other agents sh
 Sources/
   main.swift        app delegate, dense-list window, filter bar, key handling
   Rex.swift         runs /opt/homebrew/bin/rex: snapshot, events, jump
-  Model.swift       Agent rows, sort order, filter matching
+  Model.swift       status records, agent and sub-agent rows, sort order, filter matching
   Events.swift      long-running rex events follower
 Info.plist          bundle ID (com.allank.horde), name, CFBundleIconFile, LSMinimumSystemVersion
 docs/brand/Horde.icns  macOS app and title-bar icon (all iconset sizes)
 build.sh            swiftc → Horde.app/Contents/MacOS/Horde, copy Info.plist + Horde.icns, codesign -s -
+test.sh             swiftc Model.swift + Tests/main.swift, run against Tests/fixtures
 ```
 
 The file split is a starting point. Milestone 1 needs only `main.swift`.
@@ -55,6 +56,11 @@ The file split is a starting point. Milestone 1 needs only `main.swift`.
 - Dense single-line rows (34 pt): `1–9` keycap, state glyph, monospaced **session label**, pane title, truncated inline `msg`, and age. Blocked/error rows carry a crimson (`#8E1B1B`) left bar and wash; selection uses gold (`#D4A23A`). A session can hold several agents, so the pane title names each one (Claude Code sets the title to its conversation name; without a title, the row shows the working directory's folder name). Idle agents stay in the list.
 - Filter: pressing `/` (or `⌘F`) opens a live filter field matching session, pane title and message. Arrows (`↑`/`↓`), `⌘1–9`, `Tab` and `Return` keep working while filtering. First `Escape` clears and closes the filter; a second `Escape` hides Horde.
 - Keys: `↑`/`↓` or `j`/`k` move, `⌘1–9` (or `1–9` in list mode) quick-jump, `Tab` cycles state pills, `/` filters, `Return` or click jumps, `Escape` clears filter then hides (`omniwmctl command scratchpad toggle 3`; ADR 0006), `⌘R` refreshes.
+- **Sub-agents.** A `program_status` record with a non-empty `id` is a sub-record; Claude Code adds one while a sub-agent (the Agent tool) or a background task runs, with `title` in place of `msg`. Horde shows each as a child row (26 pt) indented under its agent: no keycap or session, a `└` connector, the state glyph, the title (`sub-agent` if missing), `sub-agent · <state>`, and age. A child is gone when its id is missing from the next snapshot; Rex sends no removal event, but the `program_status_changed` that adds or updates it already triggers re-snapshots.
+  - No roll-up: the agent row takes its state from its own records (those without an `id`), and each child shows its own state, so a blocked child gets its own crimson row. Only a pane whose records all have ids borrows its most urgent child's state, so it still gets a row.
+  - Children sort like agents (blocked first, newest first) within their parent. They are not jump targets: they take no `1–9` number, and Return or a click on one jumps to the parent's pane.
+  - Filters: a child shows when it matches the state pill and the query (its title, plus its parent's session label and pane title). Its parent stays above it for context, dimmed when the parent itself doesn't match. Pill counts and the footer's blocked count include children.
+  - Not yet seen on a live run: a sub-agent waiting on a permission prompt, nested sub-agents, errored or cancelled ones, and sub-records from apps other than Claude Code. Horde shows whatever `state` the record carries.
 - After a jump, Horde clears any active filter, hides (scratchpad toggle), and then activates Rex (`com.superlogical.rex`). If the jump fails, Horde stays up and shows the error in the footer.
 
 ### Hosting in OmniWM (owner applies; snippets go in `docs/install.md`)

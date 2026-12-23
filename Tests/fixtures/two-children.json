@@ -1,0 +1,5 @@
+{"records":[
+ {"state":"working","app":"claude-code","msg":"Editing the parser","updated_at":"2026-01-01T10:00:00Z"},
+ {"id":"sub-a","state":"working","app":"claude-code","title":"Search the docs","updated_at":"2026-01-01T10:01:00Z"},
+ {"id":"sub-b","state":"blocked","app":"claude-code","title":"Run the build","updated_at":"2026-01-01T10:02:00Z"}
+]}
