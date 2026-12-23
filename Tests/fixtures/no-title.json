@@ -1,0 +1,5 @@
+{"records":[
+ {"state":"idle","app":"claude-code","msg":"Waiting","updated_at":"2026-01-01T10:00:00Z"},
+ {"id":"sub-c","state":"working","app":"other-app","updated_at":"2026-01-01T10:03:00Z"},
+ {"id":"","state":"done","app":"claude-code","msg":"empty id is the pane's own record"}
+]}

@@ -1,0 +1,4 @@
+{"records":[
+ {"id":"sub-d","state":"working","app":"claude-code","title":"Orphan task"},
+ {"id":"sub-e","state":"mystery","app":"claude-code","title":"Unknown state is skipped"}
+]}
