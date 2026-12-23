@@ -54,6 +54,7 @@ final class ListView: NSTableView {
     var onEscape: () -> Void = {}
     var onCycleFilter: () -> Void = {}
     var onOpenFilter: () -> Void = {}
+    var onSlot: (Int) -> Void = { _ in }
 
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
@@ -72,11 +73,7 @@ final class ListView: NSTableView {
             case "k":
                 moveSelection(by: -1); return
             case "1"..."9":
-                if let n = Int(chars), n - 1 < numberOfRows {
-                    selectRowIndexes([n - 1], byExtendingSelection: false)
-                    onChoose(n - 1)
-                    return
-                }
+                if let n = Int(chars) { onSlot(n - 1); return }
             default: break
             }
         }
@@ -119,13 +116,17 @@ final class DenseRowView: NSTableRowView {
 }
 
 /// Single-line dense row: keycap (1–9), state glyph, session label, pane title, message, age.
+/// A sub-agent row drops the keycap and session, and indents its glyph under the session column.
 final class DenseCellView: NSTableCellView {
+    static let glyphInset: CGFloat = 8
+    static let subGlyphInset: CGFloat = 8 + 30 + 14
     let keycap = NSTextField(labelWithString: "")
     let glyph = NSImageView()
     let session = NSTextField(labelWithString: "")
     let title = NSTextField(labelWithString: "")
     let message = NSTextField(labelWithString: "")
     let when = NSTextField(labelWithString: "")
+    var glyphLeading: NSLayoutConstraint!
 
     init() {
         super.init(frame: .zero)
@@ -155,6 +156,7 @@ final class DenseCellView: NSTableCellView {
 
         let views: [NSView] = [keycap, glyph, session, title, message, when]
         views.forEach { $0.translatesAutoresizingMaskIntoConstraints = false; addSubview($0) }
+        glyphLeading = glyph.leadingAnchor.constraint(equalTo: keycap.trailingAnchor, constant: Self.glyphInset)
 
         NSLayoutConstraint.activate([
             keycap.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
@@ -162,12 +164,12 @@ final class DenseCellView: NSTableCellView {
             keycap.widthAnchor.constraint(equalToConstant: 18),
             keycap.heightAnchor.constraint(equalToConstant: 16),
 
-            glyph.leadingAnchor.constraint(equalTo: keycap.trailingAnchor, constant: 8),
+            glyphLeading,
             glyph.centerYAnchor.constraint(equalTo: centerYAnchor),
             glyph.widthAnchor.constraint(equalToConstant: 14),
             glyph.heightAnchor.constraint(equalToConstant: 14),
 
-            session.leadingAnchor.constraint(equalTo: glyph.trailingAnchor, constant: 8),
+            session.leadingAnchor.constraint(equalTo: keycap.trailingAnchor, constant: 30),
             session.centerYAnchor.constraint(equalTo: centerYAnchor),
             session.widthAnchor.constraint(equalToConstant: 104),
 
@@ -187,30 +189,46 @@ final class DenseCellView: NSTableCellView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func show(_ a: Agent, index: Int, selected: Bool) {
-        if index < 9 {
+    /// `slot` is the quick-jump number (0-based) when the row has one.
+    func show(_ row: Row, slot: Int?, selected: Bool) {
+        let state = row.state
+        if let slot {
             keycap.isHidden = false
-            keycap.stringValue = "\(index + 1)"
-            keycap.textColor = selected ? Brand.bg : (a.state.isUrgent ? Brand.gold : Brand.textMuted)
+            keycap.stringValue = "\(slot + 1)"
+            keycap.textColor = selected ? Brand.bg : (state.isUrgent ? Brand.gold : Brand.textMuted)
             keycap.layer?.backgroundColor = selected ? Brand.gold.cgColor : Brand.surface.cgColor
             keycap.layer?.borderColor = (selected ? Brand.gold : Brand.border).cgColor
         } else {
             keycap.isHidden = true
         }
 
-        let (name, color) = a.state.symbol
-        let cfg = NSImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
-        glyph.image = NSImage(systemSymbolName: name, accessibilityDescription: a.state.rawValue)?
+        let (name, color) = state.symbol
+        let cfg = NSImage.SymbolConfiguration(pointSize: row.isSub ? 11 : 12, weight: .semibold)
+        glyph.image = NSImage(systemSymbolName: name, accessibilityDescription: state.rawValue)?
             .withSymbolConfiguration(cfg)
         glyph.contentTintColor = color
-        glyph.toolTip = a.state.rawValue
+        glyph.toolTip = state.rawValue
+        glyphLeading.constant = row.isSub ? Self.subGlyphInset : Self.glyphInset
 
-        session.stringValue = a.sessionLabel
-        session.textColor = selected ? Brand.gold : Brand.textPrimary
-        title.stringValue = a.title
-        message.stringValue = a.msg.isEmpty ? a.state.rawValue : a.msg
-        message.textColor = a.state.isUrgent ? Brand.textPrimary.withAlphaComponent(0.92) : Brand.textSecondary
-        when.stringValue = age(a.updatedAt)
+        // A parent shown only because a sub-agent matched the filters is dimmed.
+        var dim: CGFloat = 1
+        switch row {
+        case .agent(let a, let context):
+            if context { dim = 0.55 }
+            session.stringValue = a.sessionLabel
+            session.textColor = (selected ? Brand.gold : Brand.textPrimary).withAlphaComponent(dim)
+            title.font = .systemFont(ofSize: 12.5, weight: .medium)
+        case .sub:
+            session.stringValue = "  └"
+            session.textColor = Brand.textMuted
+            title.font = .systemFont(ofSize: 12, weight: .regular)
+        }
+        title.stringValue = row.displayTitle
+        title.textColor = (row.isSub ? Brand.textSecondary : Brand.textPrimary).withAlphaComponent(dim)
+        message.stringValue = row.displayMessage
+        message.textColor = (state.isUrgent ? Brand.textPrimary.withAlphaComponent(0.92) :
+            (row.isSub ? Brand.textMuted : Brand.textSecondary)).withAlphaComponent(dim)
+        when.stringValue = age(row.updatedAt)
     }
 }
 
@@ -230,12 +248,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
             }
         }
 
-        func matches(_ a: Agent) -> Bool {
+        func matches(_ s: AgentState) -> Bool {
             switch self {
             case .all:     true
-            case .blocked: a.state == .blocked
-            case .done:    a.state == .done
-            case .working: a.state == .working
+            case .blocked: s == .blocked
+            case .done:    s == .done
+            case .working: s == .working
             }
         }
     }
@@ -257,7 +275,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
     var activeFilter: StateFilter = .all
 
     var allAgents: [Agent] = []
-    var visibleAgents: [Agent] = []
+    /// Agent rows with their sub-agent rows beneath, after the state and text filters.
+    var visibleRows: [Row] = []
+    /// Indices into visibleRows that take the quick-jump numbers 1–9.
+    var slots: [Int] = []
     var hasLoadedOnce = false
     var statusOverride: (text: String, color: NSColor)?
     var loading = false
@@ -393,6 +414,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
         table.onEscape = { [weak self] in self?.handleEscape() }
         table.onCycleFilter = { [weak self] in self?.cycleStateFilter() }
         table.onOpenFilter = { [weak self] in self?.openFilter() }
+        table.onSlot = { [weak self] n in self?.jump(slot: n) }
 
         let scroll = NSScrollView()
         scroll.documentView = table
@@ -589,29 +611,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
 
     func applyFilters(preservingSelection: Bool) {
         let oldRow = table.selectedRow
-        let selectedBlock = (preservingSelection && oldRow >= 0 && oldRow < visibleAgents.count)
-            ? visibleAgents[oldRow].block
+        let selectedKey = (preservingSelection && oldRow >= 0 && oldRow < visibleRows.count)
+            ? visibleRows[oldRow].key
             : nil
 
-        let stateMatched = allAgents.filter { activeFilter.matches($0) }
-        let filtered = stateMatched.filter { matches($0, query: filterText) }
-        visibleAgents = filtered
+        let stateMatched = rows(for: allAgents, state: activeFilter.matches, query: "")
+        visibleRows = rows(for: allAgents, state: activeFilter.matches, query: filterText)
+        slots = slotRows(visibleRows)
 
         updateFilterPillStyles()
         table.reloadData()
 
-        if !visibleAgents.isEmpty {
-            let row = selectedBlock.flatMap { id in visibleAgents.firstIndex { $0.block == id } }
-                ?? min(max(oldRow, 0), visibleAgents.count - 1)
+        if let row = rowToSelect(selectedKey, in: visibleRows, fallback: oldRow) {
             table.selectRowIndexes([row], byExtendingSelection: false)
             table.scrollRowToVisible(row)
         }
 
         if isFilterOpen {
-            filterCount.stringValue = "\(visibleAgents.count) of \(stateMatched.count)  ·  Esc clear"
+            filterCount.stringValue = "\(visibleRows.count) of \(stateMatched.count)  ·  Esc clear"
         }
 
-        if visibleAgents.isEmpty {
+        if visibleRows.isEmpty {
             emptyLabel.isHidden = false
             if !hasLoadedOnce {
                 emptyLabel.stringValue = "loading…"
@@ -632,7 +652,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
 
     func updateFilterPillStyles() {
         for (f, btn) in filterButtons {
-            let count = allAgents.filter { f.matches($0) }.count
+            // Counts sub-agents too, so a blocked sub-agent shows on the Blocked pill.
+            let count = allAgents.reduce(0) { n, a in
+                n + (f.matches(a.state) ? 1 : 0) + a.subAgents.filter { f.matches($0.state) }.count
+            }
             let label = "\(f.title) \(count)"
             btn.title = label
             let active = (f == activeFilter)
@@ -735,11 +758,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
 
     // MARK: - Table Data Source & Delegate
 
-    func numberOfRows(in tableView: NSTableView) -> Int { visibleAgents.count }
+    func numberOfRows(in tableView: NSTableView) -> Int { visibleRows.count }
+
+    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        row < visibleRows.count && visibleRows[row].isSub ? 26 : 34
+    }
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         let rv = DenseRowView()
-        rv.isUrgent = visibleAgents[row].state.isUrgent
+        rv.isUrgent = visibleRows[row].state.isUrgent
         return rv
     }
 
@@ -748,7 +775,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
         let view = tableView.makeView(withIdentifier: id, owner: nil) as? DenseCellView ?? {
             let v = DenseCellView(); v.identifier = id; return v
         }()
-        view.show(visibleAgents[row], index: row, selected: row == tableView.selectedRow)
+        view.show(visibleRows[row], slot: slots.firstIndex(of: row), selected: row == tableView.selectedRow)
         return view
     }
 
@@ -759,9 +786,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
     }
 
     func refreshVisibleRowVisuals() {
-        for r in 0..<visibleAgents.count {
+        for r in 0..<visibleRows.count {
             if let cell = table.view(atColumn: 0, row: r, makeIfNecessary: false) as? DenseCellView {
-                cell.show(visibleAgents[r], index: r, selected: r == table.selectedRow)
+                cell.show(visibleRows[r], slot: slots.firstIndex(of: r), selected: r == table.selectedRow)
             }
         }
     }
@@ -772,20 +799,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
             footerMsg.stringValue = override.text
         } else {
             let row = table.selectedRow
-            if row >= 0 && row < visibleAgents.count {
-                let a = visibleAgents[row]
-                let body = a.msg.isEmpty ? a.state.rawValue : a.msg
+            if row >= 0 && row < visibleRows.count {
+                let r = visibleRows[row]
+                let a = r.agent
+                let name = r.isSub ? "\(a.title) › \(r.displayTitle)" : a.title
                 footerMsg.textColor = Brand.textSecondary
-                footerMsg.stringValue = "\(a.sessionLabel) · \(a.title) — \(body)"
+                footerMsg.stringValue = "\(a.sessionLabel) · \(name) — \(r.displayMessage)"
             } else if !hasLoadedOnce {
                 footerMsg.textColor = Brand.textSecondary
                 footerMsg.stringValue = "loading…"
             } else {
+                let subs = allAgents.flatMap(\.subAgents)
                 let blocked = allAgents.filter { $0.state == .blocked }.count
+                    + subs.filter { $0.state == .blocked }.count
+                let subText = subs.isEmpty ? "" : ", \(subs.count) sub-agents"
                 footerMsg.textColor = Brand.textSecondary
                 footerMsg.stringValue = allAgents.isEmpty
                     ? "No agents are reporting status."
-                    : "\(allAgents.count) agents, \(blocked) blocked"
+                    : "\(allAgents.count) agents\(subText), \(blocked) blocked"
             }
         }
 
@@ -803,10 +834,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
     }
 
     /// Switches Rex to the chosen agent, hides Horde, and brings Rex forward.
-    /// On failure Horde stays up and shows why.
+    /// A sub-agent row jumps to its parent's pane. On failure Horde stays up and shows why.
     func choose(_ row: Int, via: String) {
-        guard row >= 0, row < visibleAgents.count else { return }
-        let agent = visibleAgents[row]
+        guard row >= 0, row < visibleRows.count else { return }
+        let agent = visibleRows[row].agent
         statusOverride = ("jumping to \(agent.sessionLabel) · \(agent.title)…", Brand.gold)
         updateFooter()
         Task {
@@ -850,12 +881,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTableViewDataSource,
         do { try ctl.run() } catch { NSApp.hide(nil); then() }
     }
 
-    @objc func jumpToSlot(_ sender: NSMenuItem) {
-        let row = sender.tag
-        guard row >= 0, row < visibleAgents.count else { return }
+    @objc func jumpToSlot(_ sender: NSMenuItem) { jump(slot: sender.tag) }
+
+    /// Quick-jump `n` (0-based) goes to the nth agent row; sub-agent rows have no number.
+    func jump(slot n: Int) {
+        guard n >= 0, n < slots.count else { return }
+        let row = slots[n]
         table.selectRowIndexes([row], byExtendingSelection: false)
         table.scrollRowToVisible(row)
-        choose(row, via: "⌘\(row + 1)")
+        choose(row, via: "⌘\(n + 1)")
     }
 
     func buildMenu() {
