@@ -4,7 +4,7 @@ A native macOS app (AppKit, built with `swiftc`) that lists coding agents runnin
 
 ## Layout
 
-- `Sources/`, `Info.plist` and `build.sh` build `Horde.app` (from milestone 1 of `docs/design.md`; not written yet).
+- `Sources/`, `Info.plist` and `build.sh` build `Horde.app`. `./test.sh` runs the model tests in `Tests/` against hand-written fixtures in `Tests/fixtures/`.
 - `docs/` holds the design and ADRs. `docs/install.md` holds the snippets the owner applies.
 - `spike/` holds the dropped OmniShell experiments (ADR 0004, 0005). Don't build on them.
 
